@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>補貨工具｜補貨工作台</title>
+  <link rel="stylesheet" href="workspace-shell.css" />
+  <style>
+    .tools-main {max-width:900px;margin:auto;padding:clamp(24px,5vw,60px) clamp(16px,4vw,32px)}
+    .tools-main h1 {margin:0;font-size:clamp(30px,5vw,42px);letter-spacing:-.035em}
+    .tools-main .intro {margin:8px 0 24px;color:var(--workspace-muted)}
+    .tools-help {margin-top:18px;padding:14px 18px;background:white;border:1px solid var(--workspace-line);border-radius:14px}
+    .tools-help summary {cursor:pointer;font-weight:650}
+    .tools-help ol {padding-inline-start:1.35rem;line-height:1.8}
+    .tools-help li + li {margin-top:6px}
+    .tools-help p {color:var(--workspace-muted)}
+  </style>
+</head>
+<body class="fba-visual-system">
+<header class="app-header"><div class="header-inner">
+  <div class="brand"><div class="brand-mark">J</div><div class="brand-copy"><strong>補貨工作台</strong><span>Jasper Pet Care Products, Inc.</span></div></div>
+  <nav class="top-tabs" aria-label="功能選單">
+    <a class="top-tab" href="index.html">補貨整合</a>
+    <a class="top-tab" href="inbound-plan.html">入庫計畫</a>
+    <a class="top-tab" href="shipment.html">棧板擷取</a>
+    <a class="top-tab" href="sorter.html">FBA 整理</a>
+    <a class="top-tab" href="email.html?v=154">出貨通知</a>
+    <a class="top-tab active" href="replenishment-tools.html" aria-current="page">補貨工具</a>
+  </nav><span class="header-meta">Mac · 桌面 Chrome</span>
+</div></header>
+<main class="tools-main">
+  <h1>補貨工具</h1>
+  <p class="intro">先按「檢查助手連線」，再選這一批要做的事。開啟本頁不會變更入庫資料。</p>
+  <div id="fba-documents"><p>正在載入工具面板。如一直未顯示，請允許 JavaScript 並重新整理本頁。</p></div>
+  <details class="tools-help"><summary>第一次使用，或助手未連線？</summary>
+    <ol>
+      <li>在同一個 Chrome 人員資料啟用團隊提供的 <strong>FBA 補貨助手 0.3.1</strong>（或沿用相同團隊識別碼的相容版本）。下載、ZIP 和 Outlook 草稿另需依安裝包說明完成 Mac 本機配對。</li>
+      <li>回到上方面板按「檢查助手連線」。選定動作後，請到對應的 Amazon 分頁，在擴充面板核對批次並開始。網頁上的點擊只提出請求。</li>
+      <li>要備妥草稿，先在 Amazon 的棧板標籤／提單頁辨識這批，再<a href="email.html?v=154" target="_blank" rel="noopener">另開「出貨通知」</a>核對效期與副本，最後從擴充開始。保留本頁即可查詢進度。</li>
+    </ol>
+    <p>工作檔、ZIP 與信件留在本機。若中途斷線，請先看本機助手的下載紀錄，不要重新列印。</p>
+  </details>
+</main>
+<script type="module" src="replenishment-tools/start.mjs"></script>
+</body>
+</html>
