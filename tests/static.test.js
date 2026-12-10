@@ -30,15 +30,26 @@ function loadInlineFunction(file, name, globals = {}) {
 }
 
 test('all workflow pages load shared workspace behavior', () => {
-  const expectedTabs = ['補貨整合', '入庫計畫', '棧板擷取', 'FBA 整理', '出貨通知'];
   for (const file of htmlFiles) {
     const source = read(file);
     assert.match(source, /<script src="shared-workspace\.js(?:\?v=[^"]+)?"><\/script>/, file);
     assert.match(source, /<link rel="stylesheet" href="workspace-shell\.css"\s*\/>/, file);
     assert.match(source, /id="clearWorkspaceBtn"/, file);
+  }
+});
+
+test('all six pages link to the tools tab immediately after shipping notification', () => {
+  const files = [...htmlFiles, 'replenishment-tools.html'];
+  const labels = ['補貨整合', '入庫計畫', '棧板擷取', 'FBA 整理', '出貨通知', '補貨工具'];
+  for (const file of files) {
+    const source = read(file);
     assert.equal((source.match(/aria-current="page"/g) || []).length, 1, file);
     const nav = source.match(/<nav class="top-tabs"[\s\S]*?<\/nav>/)?.[0] || '';
-    assert.deepEqual([...nav.matchAll(/<a[^>]*>([^<]+)<\/a>/g)].map(match => match[1]), expectedTabs, file);
+    const tabs = [...nav.matchAll(/<a\b([^>]*)>([^<]+)<\/a>/g)].map(([, attrs, label]) => ({
+      label, path: (attrs.match(/\bhref="([^"]+)"/)?.[1] || '').split('?')[0],
+      active: /\baria-current="page"/.test(attrs),
+    }));
+    assert.deepEqual(tabs, labels.map((label, i) => ({ label, path: files[i], active: files[i] === file })), file);
   }
 });
 
