@@ -14,7 +14,7 @@ function loadRestock(extra = {}) {
   assert.ok(beforeBindings.length > 1000);
   const exposed = ['state','parseBusinessReport','parseHelium','processInventory','businessMetric',
     'businessCoverage','businessCoverageText','salesCoverageNote','inboundMonthFormula',
-    'createSheet','createExcelJsWorkbook','isHiddenOutputHeader','isHiddenOutputColumn'];
+    'createSheet','createExcelJsWorkbook','isHiddenOutputHeader','isHiddenOutputColumn','quickRestockRows','shouldHideSupplyRow','displayValue','addSharedCoverage'];
   const context = vm.createContext({window:{FBACore}, XLSX, console, ...extra});
   vm.runInContext(beforeBindings.replace('(function(){', 'globalThis.restock=(function(){') +
     `return {${exposed.join(',')}};})();`, context);
@@ -153,3 +153,65 @@ test('UI exposes AWD toggle and coverage warnings without changing inbound-mode 
 });
 
 module.exports={loadRestock};
+
+test('both workbook exporters retain original days and expose visible shared demand, including off-main siblings', () => {
+  const api=loadRestock({ExcelJS:{Workbook:FakeWorkbook}});
+  const helium=api.parseHelium([heliumHeaders,['LISTED',252,0,800,0],['OTHER',50,0,800,0],['SOLO',60,84,60,0]]);
+  const warehouse=[[],['SKU','總箱數','EXPIRE','QTY','箱入數'],['LISTED',10,'12/31/2099',10,12],['SOLO',10,'12/31/2099',10,12]];
+  const business=api.parseBusinessReport([businessHeaders,['LISTED',111,555],['OTHER',439,5000],['SOLO',100,800]]).data;
+  const report={periodDays:31,units:551,sellableMin:800,sellableMax:811,daysMin:800*31/551,daysMax:811*31/551,source:'Business Report + Helium 10',reason:'庫存讀值有差異'};
+  const short={asin:'B0TEST0001',skus:['LISTED','OTHER'],members:[{sku:'LISTED',units:111},{sku:'OTHER',units:439}],fnsku:'B0TEST0001',
+    units:550,sellableMin:800,sellableMax:800,inboundMin:0,inboundMax:0,daysMin:800*30/550,daysMax:800*30/550,
+    status:'short',source:'Seller Central',reason:'',periodDays:30,reportEstimate:report};
+  api.state.businessData=business;
+  const sheets=api.processInventory(helium,warehouse,{},business,[short]).sheets;
+  api.state.sheets=sheets;
+  const main=sheets['主工作表'], audit=sheets['共用庫存複核'], extra=sheets['未使用SKU'], sku='LISTED';
+  assert.equal(valueFor(main,sku,'供貨天數'),252);
+  assert.equal(valueFor(main,sku,'補貨箱數建議'),0);
+  assert.equal(valueFor(main,sku,'共用補貨判斷'),'需補貨');
+  assert.equal(valueFor(extra,'OTHER','合併銷量'),550);
+  assert.equal(valueFor(main,sku,'合併銷量'),550);
+  assert.equal(valueFor(main,sku,'入庫計畫'),'');
+  assert.equal(api.shouldHideSupplyRow(main.headers,rowFor(main,sku)),false);
+  assert.ok(audit.rows[0][audit.headers.indexOf('各 SKU 銷量')].includes('OTHER · 439'));
+  assert.equal(audit.rows[0][audit.headers.indexOf('報表對照期間天數')],31);
+  assert.equal(audit.rows[0][audit.headers.indexOf('報表供貨天數上限')],report.daysMax);
+  assert.equal(api.displayValue('合併供貨天數下限',short.daysMin),'43.64');
+  const raw=api.createSheet('主工作表',main,true);
+  assert.equal(raw[addressFor(main,sku,'合併供貨天數下限')].z,'0.00');
+  assert.equal(raw[addressFor(main,sku,'入庫月數驗算')].f,undefined);
+  const workbook=api.createExcelJsWorkbook(), ws=workbook.sheets[0], detail=workbook.sheets[1];
+  const row=main.rows.indexOf(rowFor(main,sku))+2;
+  assert.equal(ws.getRow(row).hidden,false);
+  assert.equal(ws.getCell(row,main.headers.indexOf('合併供貨天數下限')+1).value,short.daysMin);
+  assert.match(ws.getCell(row,1).note,/43\.64/);
+  assert.equal(ws.getCell(row,main.headers.indexOf('入庫月數驗算')+1).value,null);
+  assert.equal(detail.getCell(2,audit.headers.indexOf('報表供貨天數上限')+1).numFmt,'0.00');
+  assert.deepEqual(Array.from(api.quickRestockRows(),r=>r.sku),['SOLO']);
+});
+
+test('shared alternatives never auto-fill cartons, packs or pallets from an individual suggestion', () => {
+  const api=loadRestock();
+  const helium=api.parseHelium([heliumHeaders,['A',252,240,550,0],['B',115,240,550,0]]);
+  const warehouse=[[],['SKU','總箱數','EXPIRE','QTY','箱入數'],['A',10,'12/31/2099',10,12],['B',10,'12/31/2099',10,12]];
+  const group={asin:'B0TEST0002',skus:['A','B'],units:150,periodDays:30,daysMin:110,daysMax:110,sellableMin:550,sellableMax:550,inboundMin:0,inboundMax:0,status:'short',source:'測試',reason:''};
+  api.state.sheets=api.processInventory(helium,warehouse,{},{},[group]).sheets;
+  const main=api.state.sheets['主工作表'], audit=api.state.sheets['共用庫存複核'];
+  for(const sku of ['A','B']){
+    for(const column of ['入庫計畫','入庫包數','AWD板數']) assert.equal(valueFor(main,sku,column),'');
+    assert.equal(valueFor(main,sku,'補貨箱數建議'),20);
+    assert.equal(valueFor(main,sku,'共用補貨判斷'),'需補貨');
+  }
+  assert.equal(audit.rows.length,1);
+  assert.equal(audit.rows[0][audit.headers.indexOf('同組入庫計畫（產表時）')],'');
+  assert.throws(()=>api.quickRestockRows(),/選定同組出貨 SKU/);
+
+  const previouslyPlanned=api.processInventory(helium,warehouse).sheets;
+  const original=previouslyPlanned['主工作表'], plan=original.headers.indexOf('入庫計畫');
+  rowFor(original,'A')[plan]=''; rowFor(original,'B')[plan]=0;
+  api.addSharedCoverage(previouslyPlanned,[group]);
+  assert.equal(valueFor(original,'A','共用補貨判斷'),'短供貨・核對已排量');
+  const detail=previouslyPlanned['共用庫存複核'];
+  assert.equal(detail.rows[0][detail.headers.indexOf('同組入庫計畫（產表時）')],'B × 0 箱');
+});

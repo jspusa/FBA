@@ -92,6 +92,11 @@
     .drop .hint{margin-top:5px;color:var(--muted);font-size:12px}
     .file-actions{display:flex;align-items:center;justify-content:center;gap:9px;margin-top:15px;flex-wrap:wrap}
     input[type=file]{display:none}
+    .shared-inputs{padding:12px 24px 16px;margin:0 0 16px;color:var(--text)}
+    .shared-inputs summary{cursor:pointer;font-size:14px;font-weight:650}
+    .shared-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:12px 0 6px}
+    .shared-controls input[type=number]{width:6em;margin-left:5px;padding:6px;border:1px solid var(--line);border-radius:6px}
+    .shared-controls input[type=file]{display:inline-block;max-width:100%;width:17em}
     .btn{appearance:none;border:0;cursor:pointer;border-radius:999px;padding:10px 17px;font-size:13px;font-weight:650;transition:.18s ease;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;user-select:none}
     .btn:hover{transform:translateY(-1px)}
     .btn:active{transform:translateY(0)}
@@ -270,7 +275,7 @@
 <main>
   <section class="hero">
     <h1>三個檔案，完成補貨整理</h1>
-    <p>放入 Helium 10 與 Inventory 即可整理；Business Report 為選填，可額外核對月數與營業額風險。</p>
+    <p>放入 Helium 10 與 Inventory 即可整理。加入美國站 Business Report，可合併同一子 ASIN 的銷量，核對共用庫存能供應幾天。</p>
   </section>
 
   <p class="workflow-label">準備檔案</p>
@@ -329,7 +334,7 @@
       <div class="drop" id="dropBusiness">
         <div class="file-icon" data-label="CSV"></div>
         <div class="drop-title">拖曳 Business Report 到這裡</div>
-        <div class="hint">請匯出近 30 天、全部 SKU；同一 SKU 的不同父 ASIN 會自動加總</div>
+        <div class="hint">請匯出美國站近 30 天、全部 SKU 的明細，保留子 ASIN 與已訂購單位數量。</div>
         <div class="file-actions">
           <label class="btn primary" for="businessFile">選擇 Business Report</label>
           <input id="businessFile" type="file" accept=".csv,.txt,.xlsx,.xls" multiple />
@@ -338,6 +343,17 @@
       </div>
     </article>
   </section>
+
+  <details class="card shared-inputs">
+    <summary>共用庫存核對設定（報表預設 30 天）</summary>
+    <div class="shared-controls">
+      <label>共用庫存計算採用的報表天數（含首尾）<input id="sharedPeriodDays" type="number" min="1" step="1" placeholder="30" data-no-persist></label>
+      <label>Seller Central 庫存明細（選填） <input id="sharedSnapshotFile" type="file" accept=".json,application/json"></label>
+      <button id="clearSharedSnapshot" class="btn secondary" type="button" hidden>移除明細</button>
+    </div>
+    <p class="hint">使用原本三份檔案即可估算。若有同一時點的 Seller Central 共用庫存 JSON，選取後會採用其中的可售量、銷量及期間。</p>
+    <p class="hint" id="sharedSnapshotStatus" role="status"></p>
+  </details>
 
   <section class="card action-card">
     <div class="action-title">
@@ -395,7 +411,9 @@
     <div class="result-body">
       <div id="summary" class="tool-pills"></div>
       <div id="businessCoverageNotice" class="preflight-warnings hidden" aria-live="polite"></div>
-      <p class="result-guide">主工作表：黃色＝需儘速入庫；綠色＝可全部入庫；藍色＝新入倉；紅色＝供貨天數超過 730 天。供貨天數還有 4 至 12 個月，且無顏色註記品項則隱藏。</p>
+      <p id="sharedAsinNotice" class="result-guide" aria-live="polite"></p>
+      <p class="result-guide">主表「供貨天數」與「補貨箱數建議」來自 Helium 10 的個別 SKU。共用庫存請看「共用補貨判斷」及「共用庫存複核」分頁，每組只安排一次。「需補貨」及「待核對」的列都會顯示。</p>
+      <p class="result-guide">主表列色代表儘速入庫（黃）、可全部入庫（綠）、新入倉（藍）及長供貨（紅）。供貨約 4 至 12 個月且無特別註記的品項預設隱藏。</p>
       <p class="result-guide">後台月數驗算＝（入項＋可售庫存＋補貨數量）÷ 過去 30 天已訂購單位數量。超過 10.0 個月時以紅字提醒；此估算很保守，過往銷量不等於未來銷量，若持續成長，實際可售月數應低於驗算值，僅供參考。</p>
       <p class="result-guide">入庫月數驗算＝（入項＋可售庫存＋入庫包數）÷ 過去 30 天已訂購單位數量；黃色 AWD板數＝入庫計畫 ÷ 24，顯示到小數點後一位；網頁與 Excel 預設隱藏，可按「顯示 AWD板數」開啟。報表未涵蓋的 SKU 不會填成 0，相關月數保持空白；需補上有效的近 30 天銷量及入庫計畫才能驗算。未上傳 Business Report 時，兩種月數與營業額欄位會自動隱藏。</p>
       <div id="tabs" class="inner-tabs"></div>
@@ -406,13 +424,17 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="fba-core.js?v=20260804a"></script>
+<script src="shared-asin-coverage.js"></script>
 <script>
 (function(){
     const $ = (id) => document.getElementById(id);
     const REQUIRED_HELIUM_COLS = {"SKU":["SKU"],"供貨天數":["供貨天數","供货天数","Days of Supply"],"補貨數量":["補貨數量","补货数量","Reorder Units"],"可售庫存":["可售庫存","可售库存","Sellable Inventory"],"入項":["入項","入项","Inbound"]};
     const REQUIRED_BUSINESS_COLS = {"SKU":["SKU"],"已訂購單位數量":["已訂購單位數量","已订购单位数量","Units Ordered"],"訂購產品銷售額":["訂購產品銷售額","订购产品销售额","Ordered Product Sales"]};
-    const SHEET_ORDER = ['主工作表','需儘速入庫','未上架','效期拒入FBA','已過期','缺貨','不足五箱','未使用SKU','美國總數'];
+    const SHARED_SHEET = '共用庫存複核';
+    const SHEET_ORDER = ['主工作表',SHARED_SHEET,'需儘速入庫','未上架','效期拒入FBA','已過期','缺貨','不足五箱','未使用SKU','美國總數'];
+    const SHARED_HEADERS = ['共用補貨判斷','合併供貨天數下限','合併供貨天數上限','合併銷量','共用可售下限','共用可售上限','子 ASIN'];
     const SHEET_DEFINITIONS = {
+      [SHARED_SHEET]:'每列代表一組庫存。合併供貨天數＝共用可售 × 銷量期間天數 ÷ 同組銷量。可售與在途分列，庫存讀值有差異時顯示上下限。供貨 1 至 120 天需補貨，達 730 天屬長供貨。請核對可出貨 SKU、在途與產表時的已排箱數，再分配同組需求。主表的單一 SKU 月數驗算在共用組留白。',
       '需儘速入庫':'定義：只複製效期距程式執行當天為 201–245 天的可入庫批次，並依該批次箱數顯示。本表不會從主工作表移除資料；「最後可入庫日期」＝該列最早效期往前扣 201 天。「預估損失營業額」以 Business Report 過去 30 天平均每包銷售額 × 此批次包數估算。',
       '未上架':'定義：排除已過期及效期拒入 FBA 批次後，仍有可用庫存，但在本次 Helium 10 補貨建議檔中找不到相同 SKU 的品項。',
       '效期拒入FBA':'定義：本表依實際 EXPIRE／QTY 批次上下分區；上區為剩餘效期不足 180 天、即使立即到倉也會拒收的批次，下區為剩餘 180–200 天、無法保留 21 天入庫緩衝的批次。同一 SKU 的其他可入庫批次仍會保留在主工作表或「需儘速入庫」。「預估損失營業額」以 Business Report 過去 30 天平均每包銷售額 × 拒入批次包數估算。',
@@ -420,7 +442,7 @@
       '缺貨':'定義：Inventory Update 原始「總箱數」為 0 的品項，沒有任何庫存可安排補貨。',
       '不足五箱':'定義：排除已過期及效期拒入 FBA 批次後，可入庫總箱數只剩 1–4 箱的品項；因不足五箱，暫不列入主工作表。',
       '未使用SKU':'定義：Helium 10 補貨建議檔中存在，但在本次 Inventory Update 中找不到相同 SKU 的品項。',
-      '美國總數':'定義：依 Inventory Update 原始總箱數，彙整各 SKU 的入項、可售庫存及美國倉總數，供整體庫存核對使用。'
+      '美國總數':'此表保留逐 SKU 的原始入項、可售庫存及美國倉總數。同組 SKU 可能顯示同一筆 FBA 庫存，按組加總請使用「共用庫存複核」每組一列的數字。'
     };
     const CENTER_ALIGNMENT = {horizontal:'center',vertical:'center',wrapText:true};
     const BASE_CELL_STYLE = {alignment:CENTER_ALIGNMENT};
@@ -609,8 +631,14 @@
       return values;
     }
     function earliestLotExpiry(lots){ const dates=lots.map(l=>l.expiryDate).filter(Boolean); return dates.length?new Date(Math.min(...dates.map(d=>d.getTime()))):null; }
-    function isClearableRow(headers,row){ const totalIdx=headers.indexOf('總箱數'), suggestionIdx=headers.indexOf('補貨箱數建議'); return totalIdx!==-1&&suggestionIdx!==-1&&Math.round(toNumber(row[suggestionIdx]))>Math.round(toNumber(row[totalIdx])); }
-    function isLongSupplyRow(headers,row){ const dayIdx=headers.indexOf('供貨天數'); return dayIdx!==-1&&isNumericLike(row[dayIdx])&&Math.round(toNumber(row[dayIdx]))>730; }
+    function sharedDecision(headers,row){ return row[headers.indexOf('共用補貨判斷')]||''; }
+    function isClearableRow(headers,row){ const totalIdx=headers.indexOf('總箱數'), suggestionIdx=headers.indexOf('補貨箱數建議'); return !sharedDecision(headers,row)&&totalIdx!==-1&&suggestionIdx!==-1&&Math.round(toNumber(row[suggestionIdx]))>Math.round(toNumber(row[totalIdx])); }
+    function isLongSupplyRow(headers,row){
+      const shared=sharedDecision(headers,row);
+      if(shared) return shared==='長供貨';
+      const dayIdx=headers.indexOf('供貨天數');
+      return dayIdx!==-1&&isNumericLike(row[dayIdx])&&Math.round(toNumber(row[dayIdx]))>730;
+    }
     function firstExpiryPair(headers,row){
       const expiryIdx=headers.findIndex(isExpiryHeader);
       if(expiryIdx===-1) return {expiryIdx:-1,qtyIdx:-1,qty:0};
@@ -645,11 +673,21 @@
       return kinds;
     }
     function rowHighlightKindAt(headers,row,columnIndex){
+      const decision=sharedDecision(headers,row);
+      if(decision && ['SKU','共用補貨判斷'].includes(headers[columnIndex])){
+        if(decision==='長供貨') return 'red';
+        if(decision!=='一般') return 'yellow';
+      }
       const kinds=rowHighlightKinds(headers,row);
       if(!kinds.length) return '';
       return kinds[Math.min(kinds.length-1,Math.floor(columnIndex*kinds.length/Math.max(1,headers.length)))];
     }
     function shouldHideSupplyRow(headers,row){
+      const decision=sharedDecision(headers,row);
+      if(decision){
+        const min=row[headers.indexOf('合併供貨天數下限')], max=row[headers.indexOf('合併供貨天數上限')];
+        return decision==='一般'&&isNumericLike(min)&&isNumericLike(max)&&min>=120&&max<=365&&rowHighlightKinds(headers,row).length===0;
+      }
       const dayIdx=headers.indexOf('供貨天數');
       if(dayIdx===-1||!isNumericLike(row[dayIdx])) return false;
       const days=toNumber(row[dayIdx]);
@@ -687,7 +725,58 @@
         ...(projectedGroups?{groups:projectedGroups}:{})
       };
     }
-    function processInventory(heliumData, inventoryRows,inventorySelections={},businessData={}){
+    function addSharedCoverage(sheets,groups){
+      const main=sheets['主工作表'];
+      const planIdx=main.headers.indexOf('入庫計畫');
+      const bySku=new Map();
+      const audit={
+        headers:['子 ASIN','共用補貨判斷','合併供貨天數下限','合併供貨天數上限','合併銷量','銷量期間天數','共用可售下限','共用可售上限','在途下限','在途上限','同組 SKU','各 SKU 銷量','可從主表選擇的 SKU','同組入庫計畫（產表時）','FNSKU','資料來源','核對說明'],
+        rows:[]
+      };
+      const includeReportComparison=groups.some(group=>group.reportEstimate);
+      if(includeReportComparison) audit.headers.push('報表對照來源','報表對照期間天數','報表對照銷量','報表對照可售下限','報表對照可售上限','報表供貨天數下限','報表供貨天數上限','報表對照說明');
+      for(const group of groups){
+        const eligible=main.rows.filter(row=>group.skus.includes(row[0]));
+        const plans=eligible.filter(row=>row[planIdx]!==''&&row[planIdx]!=null).map(row=>`${row[0]} × ${row[planIdx]} 箱`);
+        let decision={short:'需補貨',normal:'一般',long:'長供貨',review:'待核對'}[group.status]||'待核對';
+        if(group.status==='short'&&plans.length) decision='短供貨・核對已排量';
+        if(group.status==='short'&&!eligible.length) decision='短供貨・無主表庫存';
+        const values=[decision,group.daysMin,group.daysMax,group.units,group.sellableMin,group.sellableMax,group.asin];
+        for(const sku of group.skus){
+          if(!bySku.has(sku)) bySku.set(sku,[]);
+          bySku.get(sku).push(values);
+        }
+        const eligibleSkus=[...new Set(eligible.map(row=>row[0]))];
+        const notes=[group.reason];
+        if(eligibleSkus.length>1) notes.push('多個 SKU 可供出貨，同組需求只分配一次。');
+        if(plans.length) notes.push('請先核對同組已排箱數。');
+        const memberSales=(group.members||[]).map(member=>`${member.sku} · ${member.units??'未知'}`).join('、');
+        const auditRow=[group.asin,decision,group.daysMin,group.daysMax,group.units,group.periodDays,group.sellableMin,group.sellableMax,
+          group.inboundMin,group.inboundMax,group.skus.join('、'),memberSales,eligibleSkus.join('、'),plans.join('、'),group.fnsku,group.source,notes.filter(Boolean).join(' ')];
+        if(includeReportComparison){
+          const report=group.reportEstimate;
+          auditRow.push(report?.source,report?.periodDays,report?.units,report?.sellableMin,report?.sellableMax,report?.daysMin,report?.daysMax,report?.reason);
+        }
+        audit.rows.push(auditRow);
+      }
+      if(groups.length){
+        // Keep existing columns stable for formulas and downstream workbook imports.
+        for(const name of ['主工作表','缺貨','不足五箱','未使用SKU','未上架','需儘速入庫','已過期','效期拒入FBA','美國總數']){
+          const sheet=sheets[name];
+          const monthIndexes=['後台月數驗算','入庫月數驗算'].map(h=>sheet.headers.indexOf(h)).filter(i=>i>=0);
+          // Some lot-level sections reuse headers but own distinct row arrays.
+          sheet.headers=[...sheet.headers,...SHARED_HEADERS];
+          for(const row of sheet.rows){
+            const candidates=bySku.get(row[0])||[];
+            if(candidates.length) monthIndexes.forEach(i=>{ row[i]=''; });
+            if(candidates.length>1) row.push('待核對','','','','','',candidates.map(values=>values[6]).join('、'));
+            else row.push(...(candidates[0]||SHARED_HEADERS.map(()=>'')));
+          }
+        }
+      }
+      sheets[SHARED_SHEET]=audit;
+    }
+    function processInventory(heliumData, inventoryRows,inventorySelections={},businessData={},sharedGroups=[]){
       if(inventoryRows.length<2) throw new Error('Inventory update 檔案格式不足。');
       const headers=trimTrailingEmpty(inventoryRows[1]).map(h=>String(h??''));
       const cols=detectInventoryColumns(headers,inventoryRows);
@@ -704,6 +793,7 @@
       const hasBusiness=Object.keys(businessData||{}).length>0;
       const backendMonthHeaders=hasBusiness?['後台月數驗算']:[];
       const plannedMonthHeaders=hasBusiness?['後台月數驗算','入庫月數驗算']:[];
+      const pooledSkus=new Set(sharedGroups.flatMap(group=>group.skus));
       const revenueHeaders=hasBusiness?['預估損失營業額']:[];
       const plannedHeaders=['SKU','供貨天數','總箱數','入庫計畫','補貨箱數建議','补货数量',...plannedMonthHeaders,'入庫包數','AWD板數',...expiryQtyHeaders,'箱入數','總包數','入項','可售庫存',...(hasBusiness?['過去30天銷量']:[])];
       const standardHeaders=['SKU','供貨天數','總箱數','補貨箱數建議','补货数量',...backendMonthHeaders,...expiryQtyHeaders,'箱入數','總包數','入項','可售庫存'];
@@ -716,7 +806,7 @@
         const roundedCartons=Math.max(0,Math.round(cartons));
         const suggestion=computeSuggestion(rq,packValue);
         const firstLotQty=lots.length?Math.max(0,Math.round(toNumber(lots[0].qty))):0;
-        const plannedCartons=firstLotQty>0&&isNumericLike(suggestion)&&Math.round(toNumber(suggestion))>firstLotQty?firstLotQty:'';
+        const plannedCartons=!pooledSkus.has(fixedSku)&&firstLotQty>0&&isNumericLike(suggestion)&&Math.round(toNumber(suggestion))>firstLotQty?firstLotQty:'';
         const inboundUnits=plannedCartons===''?'':Math.round(toNumber(plannedCartons)*toNumber(packValue));
         const lotValues=compactLotValues(lots,pairCount);
         const totalPacks=Math.round(roundedCartons*toNumber(packValue));
@@ -809,10 +899,12 @@
         '未使用SKU':{headers:unusedHeaders,rows:unusedRows},
         '美國總數':{headers:usHeaders,rows:usRows}
       };
+      addSharedCoverage(sheets,sharedGroups);
       SHEET_ORDER.forEach(name=>{ sheets[name]=optimizeLotColumns(name,sheets[name]); });
       return {sheets};
     }
-    function coerceCellValue(h,v){ if(v===''||v==null) return {v:'',t:'s'}; if(h==='SKU'||h==='最後可入庫日期'||h==='效期'||/EXPIRE/i.test(h)) return {v:String(v),t:'s'}; if((h==='後台月數驗算'||h==='入庫月數驗算'||h==='AWD板數')&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'0.0'}; if(h==='預估損失營業額'&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'"US$"#,##0.00'}; if(isNumericLike(v)) return {v:Math.round(toNumber(v)),t:'n',z:'0'}; return {v:String(v),t:'s'}; }
+    function isSharedDaysHeader(h){ return /^(合併|報表)供貨天數(下限|上限)$/.test(h); }
+    function coerceCellValue(h,v){ if(v===''||v==null) return {v:'',t:'s'}; if(h==='SKU'||h==='子 ASIN'||h==='FNSKU'||h==='同組 SKU'||h==='可從主表選擇的 SKU'||h==='最後可入庫日期'||h==='效期'||/EXPIRE/i.test(h)) return {v:String(v),t:'s'}; if(isSharedDaysHeader(h)&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'0.00'}; if((h==='後台月數驗算'||h==='入庫月數驗算'||h==='AWD板數')&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'0.0'}; if(h==='預估損失營業額'&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'"US$"#,##0.00'}; if(isNumericLike(v)) return {v:Math.round(toNumber(v)),t:'n',z:'0'}; return {v:String(v),t:'s'}; }
     function colLetter(n){ let s=''; while(n>=0){ s=String.fromCharCode((n%26)+65)+s; n=Math.floor(n/26)-1; } return s; }
     function isHiddenOutputHeader(h){ if(h==='AWD板數') return !state.showAwd; return ['入項','可售庫存','過去30天銷量','补货数量','後台月數驗算','箱入數','總包數'].includes(h); }
     function isHiddenOutputColumn(name,headers,c){
@@ -823,7 +915,15 @@
       for(let i=0;i<=c;i++) if(isExpiryHeader(headers[i])) pairNo++;
       return pairNo>2;
     }
-    function outputColumnWidth(h){ if(h==='SKU') return 18; if(h==='入庫計畫'||h==='入庫包數') return 14; if(h==='AWD板數') return 12; if(h==='最後可入庫日期'||h==='預估損失營業額'||h==='後台月數驗算'||h==='入庫月數驗算') return 17; if(h==='補貨箱數建議'||h==='补货数量'||h==='供貨天數') return 14; if(isExpiryHeader(h)) return 13; if(isQtyHeader(h)) return 10; if(h==='入項'||h==='可售庫存') return 12; return 11; }
+    function outputColumnWidth(h){
+      if(h==='共用補貨判斷') return 23;
+      if(h==='核對說明'||h==='報表對照說明') return 74;
+      if(h==='報表對照來源') return 37;
+      if(h==='同組 SKU'||h==='各 SKU 銷量'||h==='可從主表選擇的 SKU'||h==='同組入庫計畫（產表時）'||h==='資料來源') return 37;
+      if(isSharedDaysHeader(h)) return 21;
+      if(SHARED_HEADERS.includes(h)||h.startsWith('報表對照')||h==='銷量期間天數'||h==='FNSKU') return 16;
+      if(h==='SKU') return 18; if(h==='入庫計畫'||h==='入庫包數') return 14; if(h==='AWD板數') return 12; if(h==='最後可入庫日期'||h==='預估損失營業額'||h==='後台月數驗算'||h==='入庫月數驗算') return 17; if(h==='補貨箱數建議'||h==='补货数量'||h==='供貨天數') return 14; if(isExpiryHeader(h)) return 13; if(isQtyHeader(h)) return 10; if(h==='入項'||h==='可售庫存') return 12; return 11;
+    }
     function isPlanSheet(name){ return name==='主工作表'||name==='未上架'; }
     function isFocusHeader(name,headers,c){
       if(!isPlanSheet(name)) return false;
@@ -846,7 +946,7 @@
             cell={f:`IF(${colLetter(planIdx)}${r+1}=\"\",\"\",ROUND(${colLetter(planIdx)}${r+1}*${colLetter(packIdx)}${r+1},0))`,v:isNumericLike(row[c])?Math.round(toNumber(row[c])):'',t:isNumericLike(row[c])?'n':'str',z:'0'};
           } else if(c===awdPalletsIdx&&planIdx!==-1){
             cell={f:`IF(${colLetter(planIdx)}${r+1}=\"\",\"\",${colLetter(planIdx)}${r+1}/24)`,v:isNumericLike(row[c])?toNumber(row[c]):'',t:isNumericLike(row[c])?'n':'str',z:'0.0'};
-          } else if(c===inboundMonthIdx&&inboundMonthFormula(headers,r+1)){
+          } else if(c===inboundMonthIdx&&!sharedDecision(headers,row)&&inboundMonthFormula(headers,r+1)){
             cell={f:inboundMonthFormula(headers,r+1),v:isNumericLike(row[c])?toNumber(row[c]):'',t:isNumericLike(row[c])?'n':'str',z:'0.0'};
           } else if(c===usSum&&usInb!==-1&&usSell!==-1&&usTotal!==-1){
             cell={f:`${colLetter(usInb)}${r+1}+${colLetter(usSell)}${r+1}+${colLetter(usTotal)}${r+1}`,v:Math.round(toNumber(row[c])),t:'n',z:'0'};
@@ -910,6 +1010,7 @@
         const ws=wb.addWorksheet(name,{views:[{state:'frozen',ySplit:1}]});
         headers.forEach((h,c)=>{
           const cell=ws.getCell(1,c+1); cell.value=h; applyExcelJsStyle(cell,h==='AWD板數'?AWD_HEADER_STYLE:isFocusHeader(name,headers,c)?FOCUS_HEADER_STYLE:HEADER_STYLE);
+          if(h==='過去30天銷量') cell.note='此欄保留單一 SKU 在匯入報表期間的實銷數量。原月數驗算以 30 天銷量為基礎，共用組的實際期間列於「共用庫存複核」。';
           ws.getColumn(c+1).width=outputColumnWidth(h); ws.getColumn(c+1).hidden=isHiddenOutputColumn(name,headers,c);
         });
         ws.getRow(1).height=24;
@@ -926,7 +1027,7 @@
             }else if(c===awdPalletsIdx&&planIdx!==-1){
               const result=isNumericLike(row[c])?toNumber(row[c]):'';
               cell.value={formula:`IF(${colLetter(planIdx)}${currentRow}="","",${colLetter(planIdx)}${currentRow}/24)`,result}; cell.numFmt='0.0';
-            }else if(c===inboundMonthIdx&&inboundUnitsIdx!==-1&&sales30Idx!==-1&&usInb!==-1&&usSell!==-1){
+            }else if(c===inboundMonthIdx&&!sharedDecision(headers,row)&&inboundUnitsIdx!==-1&&sales30Idx!==-1&&usInb!==-1&&usSell!==-1){
               const result=isNumericLike(row[c])?toNumber(row[c]):'';
               cell.value={formula:inboundMonthFormula(headers,currentRow),result}; cell.numFmt='0.0';
             }else if(c===usSum&&usInb!==-1&&usSell!==-1&&usTotal!==-1){
@@ -934,13 +1035,18 @@
             }else{
               cell.value=coerced.v===''?null:coerced.v; if(coerced.z) cell.numFmt=coerced.z;
             }
-            if(['過去30天銷量','後台月數驗算','入庫月數驗算'].includes(h)){
+            if(sharedDecision(headers,row)&&['SKU','供貨天數','補貨箱數建議','後台月數驗算','入庫月數驗算'].includes(h)){
+              const min=row[headers.indexOf('合併供貨天數下限')], max=row[headers.indexOf('合併供貨天數上限')];
+              const coverage=isNumericLike(min)&&isNumericLike(max)?`合併供貨 ${toNumber(min).toFixed(2)} 至 ${toNumber(max).toFixed(2)} 天。`:'供貨天數待核對。';
+              cell.note=`${sharedDecision(headers,row)}。${coverage}本列原供貨天數及建議箱數來自 Helium 10 的個別 SKU。請至「共用庫存複核」查看同組銷量及已排量。`;
+            }else if(['過去30天銷量','後台月數驗算','入庫月數驗算'].includes(h)){
               const note=salesCoverageNote(businessMetric(row[headers.indexOf('SKU')]));
               if(note) cell.note=note;
             }
             applyExcelJsStyle(cell,excelJsRowStyle(name,headers,row,c,highlightMain));
           });
-          ws.getRow(currentRow).height=21; ws.getRow(currentRow).hidden=highlightMain&&shouldHideSupplyRow(headers,row);
+          if(name!==SHARED_SHEET) ws.getRow(currentRow).height=21;
+          ws.getRow(currentRow).hidden=highlightMain&&shouldHideSupplyRow(headers,row);
         };
         const writeSection=label=>{
           const currentRow=excelRow++;
@@ -961,17 +1067,23 @@
     function createWorkbookFromState(){ state.workbook=createExcelJsWorkbook(); state.filename=`Restock_Check_${todayStr()}.xlsx`; }
     function renderSummary(){ const summary=$('summary'); summary.innerHTML=''; SHEET_ORDER.forEach(l=>{ const d=document.createElement('div'); d.className='tool-pill'; d.textContent=`${l}：${state.sheets[l].rows.length} 筆`; summary.appendChild(d);}); }
     const formatUsd=value=>`US$${toNumber(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
-    function displayValue(h,v){ if(v===''||v==null) return ''; if((h==='後台月數驗算'||h==='入庫月數驗算'||h==='AWD板數')&&isNumericLike(v)) return toNumber(v).toFixed(1); if(h==='預估損失營業額'&&isNumericLike(v)) return formatUsd(v); if(h!=='SKU'&&h!=='入庫計畫'&&h!=='最後可入庫日期'&&!isExpiryHeader(h)&&isNumericLike(v)) return String(Math.round(toNumber(v))); return String(v); }
+    function displayValue(h,v){ if(v===''||v==null) return ''; if(isSharedDaysHeader(h)&&isNumericLike(v)) return toNumber(v).toFixed(2); if((h==='後台月數驗算'||h==='入庫月數驗算'||h==='AWD板數')&&isNumericLike(v)) return toNumber(v).toFixed(1); if(h==='預估損失營業額'&&isNumericLike(v)) return formatUsd(v); if(h!=='SKU'&&h!=='子 ASIN'&&h!=='FNSKU'&&h!=='入庫計畫'&&h!=='最後可入庫日期'&&!isExpiryHeader(h)&&isNumericLike(v)) return String(Math.round(toNumber(v))); return String(v); }
     function renderTable(name){
       const table=$('previewTable'), sheet=state.sheets[name]; table.innerHTML='';
       const thead=document.createElement('thead'), headerTr=document.createElement('tr');
-      sheet.headers.forEach((h,c)=>{ const th=document.createElement('th'); th.textContent=h; if(h==='AWD板數')th.classList.add('awd-pallet-column');else if(isFocusHeader(name,sheet.headers,c)) th.classList.add('focus-header'); if(isHiddenOutputColumn(name,sheet.headers,c)) th.classList.add('hidden-output-col'); headerTr.appendChild(th); });
+      const columns=sheet.headers.map((_,i)=>i);
+      if(name==='主工作表'&&sheet.headers.includes('共用補貨判斷')){
+        const order=['SKU','共用補貨判斷','合併供貨天數下限','合併供貨天數上限'];
+        const rank=index=>order.includes(sheet.headers[index])?order.indexOf(sheet.headers[index]):order.length;
+        columns.sort((a,b)=>rank(a)-rank(b));
+      }
+      columns.forEach(c=>{ const h=sheet.headers[c], th=document.createElement('th'); th.textContent=h==='供貨天數'?'H10 原供貨天數':h; if(h==='AWD板數')th.classList.add('awd-pallet-column');else if(isFocusHeader(name,sheet.headers,c)) th.classList.add('focus-header'); if(isHiddenOutputColumn(name,sheet.headers,c)) th.classList.add('hidden-output-col'); headerTr.appendChild(th); });
       thead.appendChild(headerTr); table.appendChild(thead);
       const tbody=document.createElement('tbody');
       const addDataRow=(row)=>{
         const tr=document.createElement('tr');
         if(name==='主工作表'&&shouldHideSupplyRow(sheet.headers,row)) tr.hidden=true;
-        sheet.headers.forEach((h,i)=>{ const td=document.createElement('td'); td.textContent=displayValue(h,row[i]); if(h==='AWD板數')td.classList.add('awd-pallet-column'); if(isHiddenOutputColumn(name,sheet.headers,i)) td.classList.add('hidden-output-col'); if(name==='主工作表'&&h!=='AWD板數'){ const highlight=rowHighlightKindAt(sheet.headers,row,i); if(highlight) td.classList.add(`highlight-${highlight}`); } if((h==='後台月數驗算'||h==='入庫月數驗算')&&isNumericLike(row[i])&&toNumber(row[i])>10) td.classList.add('month-warning'); tr.appendChild(td); });
+        columns.forEach(i=>{ const h=sheet.headers[i], td=document.createElement('td'); td.textContent=displayValue(h,row[i]); if(h==='AWD板數')td.classList.add('awd-pallet-column'); if(isHiddenOutputColumn(name,sheet.headers,i)) td.classList.add('hidden-output-col'); if(name==='主工作表'&&h!=='AWD板數'){ const highlight=rowHighlightKindAt(sheet.headers,row,i); if(highlight) td.classList.add(`highlight-${highlight}`); } if((h==='後台月數驗算'||h==='入庫月數驗算')&& isNumericLike(row[i])&&toNumber(row[i])>10) td.classList.add('month-warning'); tr.appendChild(td); });
         tbody.appendChild(tr);
       };
       const visibleColumnCount=sheet.headers.reduce((sum,_,c)=>sum+(isHiddenOutputColumn(name,sheet.headers,c)?0:1),0);
@@ -1022,12 +1134,60 @@
     function buildEmailHtml(subject, recipient, trucks, parsed, pickupDate){ const rows=parsed.rows.map(r=>`<tr><td>${escapeHtml(r.sku)}</td><td>${escapeHtml(r.qty)}</td><td>${escapeHtml(r.expire)}</td></tr>`).join(''); return `<div><p><strong>Subject:</strong> ${escapeHtml(subject)}</p><p>Dear ${escapeHtml(recipient)},</p><p>Hope you’re doing well.</p><p>For this shipment, the cargo has been split into ${escapeHtml(trucks)} trucks (${escapeHtml(parsed.skuCount)} SKUs / ${escapeHtml(parsed.totalCartons)} cartons).</p><p>Pickup Date: ${escapeHtml(formatPickupDate(pickupDate))}</p><p>SKU / CTN / Expiry Date:</p><table class="email-table"><thead><tr><th>SKU</th><th>CTN</th><th>Expiry Date</th></tr></thead><tbody>${rows}</tbody></table></div>`; }
     function buildEmail(){ try{ const parsed=parseEmailData($('emailData').value); const pickupDate=$('pickupDate').value; if(!pickupDate) throw new Error('請先選擇日期。'); const trucks=Math.max(1, Math.floor(toNumber($('truckCount').value)||5)); $('truckCount').value=trucks; const recipient=$('recipientName').value.trim()||'Tiffany'; const subject=`${formatShortDate(pickupDate)} Pickup – Shipment Details`; state.emailHtml=buildEmailHtml(subject,recipient,trucks,parsed,pickupDate); $('emailPreview').innerHTML=state.emailHtml; $('emailMeta').textContent=`已產生信件：${parsed.skuCount} SKUs / ${parsed.totalCartons} cartons / ${trucks} trucks`; $('copyRichEmailBtn').disabled=false; }catch(err){ state.emailHtml=''; $('emailPreview').innerHTML=''; $('emailMeta').textContent=err.message||'產生失敗。'; $('copyRichEmailBtn').disabled=true; }}
     async function copyRichEmail(){ if(!state.emailHtml) return; const div=document.createElement('div'); div.innerHTML=state.emailHtml; const plain=div.textContent||div.innerText||''; if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){ await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([plain],{type:'text/plain'}),'text/html':new Blob([state.emailHtml],{type:'text/html'})})]); $('emailMeta').textContent='Email 表格版本已複製，可直接貼到 Gmail / Outlook。'; } }
-async function run(options={}){
+    let sharedSnapshot=null, snapshotIssue='';
+    function resetSharedSnapshot(){
+      $('sharedSnapshotFile').value='';
+      $('clearSharedSnapshot').hidden=true;
+      $('sharedSnapshotStatus').textContent='';
+      sharedSnapshot=null;
+      snapshotIssue='';
+    }
+    async function loadSharedSnapshot(){
+      const input=$('sharedSnapshotFile'), file=input.files[0];
+      resetGeneratedResult();
+      sharedSnapshot=null;
+      if(!file){ resetSharedSnapshot(); updateWorkflowState(); return; }
+      $('clearSharedSnapshot').hidden=false;
+      snapshotIssue='正在檢查 Seller Central 庫存明細…';
+      $('sharedSnapshotStatus').textContent=snapshotIssue;
+      updateWorkflowState();
+      try{
+        const snapshot=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+        if(input.files[0]!==file) return;
+        sharedSnapshot=window.FBASharedAsin.validateSnapshot(snapshot);
+        snapshotIssue='';
+        $('sharedSnapshotStatus').textContent=`已載入 ${file.name}，共 ${snapshot.rows.length} 筆。`;
+      }catch(error){
+        if(input.files[0]!==file) return;
+        const detail=error instanceof SyntaxError?'請選擇 JSON 格式的明細。':error.message;
+        snapshotIssue=`Seller Central 明細無法使用。${detail} 請更換或移除明細。`;
+        $('sharedSnapshotStatus').textContent=snapshotIssue;
+      }
+      updateWorkflowState();
+    }
+    function sharedInputIssue(){
+      const period=$('sharedPeriodDays');
+      if(isValidCheck(preflightChecks.business)&&!period.validity.valid) return '請將 Business Report 天數填為大於零的整數，或留白使用預設 30 天。';
+      return snapshotIssue;
+    }
+    function sharedAsinGroups(heliumRows,businessRows){
+      const period=$('sharedPeriodDays').value;
+      const groups=window.FBASharedAsin.calculate({heliumRows,businessRows,periodDays:businessRows.length?Number(period||30):null,snapshot:sharedSnapshot});
+      if(!period&&businessRows.length){
+        for(const group of groups){
+          const report=group.snapshotUsed?group.reportEstimate:group;
+          if(report) report.reason=[report.reason,'期間採預設 30 天，請核對報表起訖日。'].filter(Boolean).join(' ');
+        }
+      }
+      return groups;
+    }
+    async function run(options={}){
       const silent=Boolean(options?.silent);
       try{
         const heliumFile=restockFiles.helium || $('heliumFile').files[0], inventoryFile=restockFiles.inventory || $('inventoryFile').files[0], businessFile=restockFiles.business || $('businessFile').files[0];
         if(!heliumFile||!inventoryFile) throw new Error('請先完成步驟 1 與 2；Business Report 為選填。');
         if(typeof XLSX==='undefined'||typeof ExcelJS==='undefined') throw new Error('無法載入 Excel 函式庫。');
+        if(sharedInputIssue()) throw new Error(sharedInputIssue());
         $('runBtn').disabled=true; $('downloadBtn').disabled=true;
         setStatus('正在讀取檔案並整理效期批次…',false,'working');
         if(preflightChecks.helium.status!=='valid'||preflightChecks.inventory.status!=='valid'||preflightChecks.business.status==='checking') throw new Error('上傳前自動檢查尚未完成。');
@@ -1035,8 +1195,10 @@ async function run(options={}){
         if(!pairStats||pairStats.matched===0) throw new Error('兩份檔案沒有可對應的 SKU，請確認是否選錯檔案。');
         const heliumRows=preflightChecks.helium.rows||await readCsvAsRows(heliumFile);
         const inventoryRows=preflightChecks.inventory.rows||await readWorkbookFirstSheetAsRows(inventoryFile);
-        state.businessData=isValidCheck(preflightChecks.business)?(preflightChecks.business.businessData||parseBusinessReport(preflightChecks.business.rows||await readWorkbookFirstSheetAsRows(businessFile)).data):{};
-        state.sheets=processInventory(parseHelium(heliumRows,issueChoices.helium),inventoryRows,issueChoices.inventory,state.businessData).sheets;
+        const businessRows=isValidCheck(preflightChecks.business)?(preflightChecks.business.rows||await readWorkbookFirstSheetAsRows(businessFile)):[];
+        state.businessData=businessRows.length?(preflightChecks.business.businessData||parseBusinessReport(businessRows).data):{};
+        const groups=sharedAsinGroups(heliumRows,businessRows);
+        state.sheets=processInventory(parseHelium(heliumRows,issueChoices.helium),inventoryRows,issueChoices.inventory,state.businessData,groups).sheets;
         state.activeSheet='主工作表';
         if(!silent){
           const mainSheet=state.sheets['主工作表'];
@@ -1044,6 +1206,15 @@ async function run(options={}){
           const notice=$('businessCoverageNotice');
           notice.textContent=coverage.reportCount?businessCoverageText(coverage,'主工作表'):'';
           notice.classList.toggle('hidden',!coverage.reportCount);
+          const sharedNotice=groups.length
+            ?`這批有 ${groups.length} 組子 ASIN 需要檢查共用庫存，${groups.filter(g=>g.status==='short').length} 組合併後可供 1 至 120 天。請開啟「共用庫存複核」查看銷量、可供天數及可從主表選擇的 SKU。`
+            :'依本批可辨識的子 ASIN，未找到多個 SKU 共用庫存的組別。';
+          const partial=!window.FBASharedAsin.canIdentifyGroups(heliumRows,businessRows);
+          const period=$('sharedPeriodDays').value;
+          $('sharedAsinNotice').textContent=[sharedNotice,
+            partial?'本批缺少完整的美國 FBA 身分或銷量欄位，部分商品可能無法核對。':'',
+            businessRows.length&&period&&Number(period)!==30?`共用庫存按 Business Report 的 ${period} 天計算。原表「過去30天銷量」列出各 SKU 在匯出期間的銷量，原月數欄以 30 天報表為基準。`:''
+          ].filter(Boolean).join(' ');
           createWorkbookFromState(); renderSummary(); renderTabs(); renderTable('主工作表');
           $('resultFilename').textContent=`${state.filename} 已準備完成，可先預覽再下載。`;
           $('resultCard').style.display=''; $('downloadBtn').disabled=false;
@@ -1068,6 +1239,7 @@ async function run(options={}){
       if([skuIdx,planIdx,suggestionIdx,packIdx,expireIdx,qtyIdx].some(i=>i<0)) throw new Error('主工作表缺少光速補貨需要的欄位。');
       const picked=[];
       for(const row of sheet.rows||[]){
+        if(sharedDecision(headers,row)) continue;
         const sku=String(row[skuIdx]??'').trim(), expiry=String(row[expireIdx]??'').trim();
         const suggestion=Math.round(toNumber(row[suggestionIdx])), firstQty=Math.round(toNumber(row[qtyIdx])), pack=Math.round(toNumber(row[packIdx]));
         let boxes=Math.round(toNumber(row[planIdx]));
@@ -1076,7 +1248,7 @@ async function run(options={}){
         picked.push({sku,boxes,units:boxes*pack,expiry,source:toNumber(row[planIdx])>0?'主表自動入庫計畫':'補貨建議'});
         if(picked.length===25) break;
       }
-      if(!picked.length) throw new Error('目前沒有符合光速補貨條件的品項：需至少 5 箱，且第一批效期庫存足夠。');
+      if(!picked.length) throw new Error('目前沒有可自動選取的品項。需至少 5 箱且第一批效期庫存足夠。共用庫存請至「共用庫存複核」選定同組出貨 SKU 與箱數。');
       return picked;
     }
     async function downloadQuickRestockList(rows){
@@ -1106,7 +1278,8 @@ async function run(options={}){
         localStorage.setItem('fba-workspace:inbound-data',JSON.stringify({batchId:payload.batchId,value,updatedAt:payload.updatedAt}));
         localStorage.setItem('fba-workspace:form:inbound-plan.html',JSON.stringify({batchId:payload.batchId,state:{pasteInput:value,amazonPageText:''},updatedAt:payload.updatedAt}));
         localStorage.setItem('fba-workspace:flash-restock',JSON.stringify(payload));
-        setStatus(`已選出 ${rows.length} 個 SKU，正在帶入入庫計畫並下載 Amazon 模板…`,false,'ok');
+        const hasShared=state.sheets[SHARED_SHEET]?.rows.length;
+        setStatus(`已選出 ${rows.length} 個 SKU。${hasShared?'共用庫存品項保留人工分配。':''}正在帶入入庫計畫並下載 Amazon 模板…`,false,'ok');
         setTimeout(()=>{location.href='inbound-plan.html?flash=1'},450);
       }catch(error){try{amazonWindow?.close()}catch{}setStatus(error?.message||'光速補貨產生失敗。',true);button.disabled=false;}
     }
@@ -1576,11 +1749,13 @@ async function run(options={}){
       $('inventoryCard').setAttribute('aria-busy',String(inventoryCheck.status==='checking'));
       $('businessCard').setAttribute('aria-busy',String(businessCheck.status==='checking'));
       const overview=renderPreflight();
-      $('runBtn').disabled=!overview.ready;
-      $('flashRestockBtn').disabled=!overview.ready;
+      const inputIssue=sharedInputIssue();
+      $('runBtn').disabled=!overview.ready||Boolean(inputIssue);
+      $('flashRestockBtn').disabled=!overview.ready||Boolean(inputIssue);
       $('calculateInventoryValueBtn').disabled=!(inventoryReady&&businessReady);
       syncValueMode();
       if(!resetMessage) return;
+      if(inputIssue){ setStatus(inputIssue,true); return; }
       if(heliumCheck.status==='checking'||inventoryCheck.status==='checking'||businessCheck.status==='checking') setStatus('正在執行上傳前自動檢查…',false,'working');
       else if(heliumCheck.status==='invalid') setStatus(`Helium 檔案無法使用：${heliumCheck.error}`,true);
       else if(inventoryCheck.status==='invalid') setStatus(`Inventory 檔案無法使用：${inventoryCheck.error}`,true);
@@ -1595,6 +1770,10 @@ async function run(options={}){
     }
     async function assignRestockFile(which, file, persist=true){
       if(!file) return;
+      if(persist&&restockFiles[which]&&restockFiles[which]!==file){
+        resetSharedSnapshot();
+        if(which==='business') $('sharedPeriodDays').value='';
+      }
       const token=++validationTokens[which];
       restockFiles[which]=file;
       issueChoices[which]={};
@@ -1660,6 +1839,8 @@ async function run(options={}){
       });
     }
     function clearRestockFile(which){
+      resetSharedSnapshot();
+      if(which==='business') $('sharedPeriodDays').value='';
       validationTokens[which]++;
       restockFiles[which]=null;
       issueChoices[which]={};
@@ -1673,6 +1854,9 @@ async function run(options={}){
     bindRestockDrop('dropHelium','heliumFile','helium');
     bindRestockDrop('dropInventory','inventoryFile','inventory');
     bindRestockDrop('dropBusiness','businessFile','business');
+    $('sharedPeriodDays').addEventListener('input',()=>{ resetGeneratedResult(); updateWorkflowState(); });
+    $('sharedSnapshotFile').addEventListener('change',loadSharedSnapshot);
+    $('clearSharedSnapshot').addEventListener('click',()=>{ resetSharedSnapshot(); resetGeneratedResult(); updateWorkflowState(); });
     $('btnClearHelium').addEventListener('click', ()=>clearRestockFile('helium'));
     $('btnClearInventory').addEventListener('click', ()=>clearRestockFile('inventory'));
     $('btnClearBusiness').addEventListener('click', ()=>clearRestockFile('business'));
