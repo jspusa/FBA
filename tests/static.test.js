@@ -264,7 +264,6 @@ test('restock page uses the shared Inventory column detector', () => {
 
 test('prefilled inbound-plan cartons stay numeric in exported Excel', () => {
   const coerceCellValue = loadInlineFunction('index.html', 'coerceCellValue', {
-    isSharedDaysHeader: loadInlineFunction('index.html', 'isSharedDaysHeader', {}),
     isNumericLike: (value) => !(value == null || value === '') && Number.isFinite(Number(String(value).replace(/,/g, '').trim())),
     toNumber: (value) => {
       if (value == null || value === '') return 0;
