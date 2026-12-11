@@ -56,6 +56,11 @@
     .hero h1{margin:0;font-size:clamp(36px,5vw,58px);line-height:1.04;letter-spacing:-.045em;font-weight:700}
     .hero p{max-width:680px;margin:18px auto 0;color:var(--muted);font-size:18px;line-height:1.55;letter-spacing:-.01em}
     .workflow-label{margin:0 0 14px;color:var(--muted);font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+    .source-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;margin-bottom:14px}
+    .source-toolbar .workflow-label{margin:0 auto 0 0}
+    .source-instructions{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5}
+    #sourceOpenStatus:not(:empty){margin:0 0 10px;font-size:14px}
+    #sourceFallbacks:not(:empty){display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px}
     .upload-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
     .card{
       background:var(--surface);
@@ -282,7 +287,13 @@
     <p>放入 Helium 10 與 Inventory 即可整理。加入美國站 Business Report，可合併同一子 ASIN 的銷量，核對共用庫存能供應幾天。</p>
   </section>
 
-  <p class="workflow-label">準備檔案</p>
+  <div class="source-toolbar">
+    <p class="workflow-label">準備檔案</p>
+    <button class="btn secondary" id="openRestockSources" type="button" aria-describedby="sourceInstructions">開啟三個來源</button>
+  </div>
+  <p class="source-instructions" id="sourceInstructions">按鈕會向 SharePoint 要求下載 Tiffany 的美國倉 Excel。兩份 CSV 請分別在 Helium 10 按「導出」，在 Amazon 確認美國站與日期後按「下載 (.csv)」。</p>
+  <p id="sourceOpenStatus" role="status"></p>
+  <div id="sourceFallbacks"></div>
   <section class="upload-grid">
     <article class="card upload-card" id="heliumCard">
       <div class="card-head">
@@ -312,7 +323,7 @@
         </div>
         <div class="source-access">
           <a class="source-link" href="https://24466647.sharepoint.com/:x:/r/sites/Cloud/Shared%2520Documents/%E7%8F%8D%E9%A3%9F%E5%A0%A1%2520-%2520%E5%85%B1%E7%94%A8/JSP%2520Amrica/Inventory%2520update%2520with%2520expiration%2520date%2520-%2520temporary%2520file.xlsx?d=wdb6b7635090543b0b4433ce8572b2c4a&amp;e=4%3a4f53ae0c86064211bffd905531f77147&amp;sharingv2=true&amp;fromShare=true&amp;at=9" target="_blank" rel="noopener noreferrer">開啟 Inventory Excel ↗</a>
-          <span class="access-note">SharePoint 組織內直連</span>
+          <span class="access-note">手動下載請選「檔案 → 建立複本 → 下載複本」</span>
         </div>
       </div>
       <div class="drop" id="dropInventory">
@@ -348,6 +359,7 @@
     </article>
   </section>
 
+  <script src="restock-sources.js"></script>
   <details class="card shared-inputs">
     <summary>共用庫存核對設定（報表預設 30 天）</summary>
     <div class="shared-controls">
