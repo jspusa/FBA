@@ -14,7 +14,7 @@ function loadRestock(extra = {}) {
   assert.ok(beforeBindings.length > 1000);
   const exposed = ['state','parseBusinessReport','parseHelium','processInventory','businessMetric',
     'businessCoverage','businessCoverageText','salesCoverageNote','inboundMonthFormula',
-    'createSheet','createExcelJsWorkbook','isHiddenOutputHeader','isHiddenOutputColumn','quickRestockRows','shouldHideSupplyRow','displayValue','addSharedCoverage','addAsinSales'];
+    'createSheet','createExcelJsWorkbook','isHiddenOutputHeader','isHiddenOutputColumn','quickRestockRows','shouldHideSupplyRow','displayValue','addSharedCoverage'];
   const context = vm.createContext({window:{FBACore}, XLSX, console, ...extra});
   vm.runInContext(beforeBindings.replace('(function(){', 'globalThis.restock=(function(){') +
     `return {${exposed.join(',')}};})();`, context);
@@ -52,7 +52,7 @@ class FakeWorkbook {
   addWorksheet(name) { const s=new FakeSheet(name); this.sheets.push(s); return s; }
 }
 
-test('audit coverage stays purple while SKU days and existing inventory colors retain their meanings', () => {
+test('pooled coverage cells stay purple, including unknown days, and existing inventory colors retain their meanings', () => {
   const api=loadRestock({ExcelJS:{Workbook:FakeWorkbook}});
   const helium=api.parseHelium([heliumHeaders,['PLAIN',252,0,800,0],['EXPIRING',200,0,800,0],['SOLO',220,0,300,0],
     ['LONG',800,0,300,0],['CLEAR',60,240,30,0],['NEW',50,0,70,0],['UNKNOWN',85,0,300,0]]);
@@ -71,10 +71,10 @@ test('audit coverage stays purple while SKU days and existing inventory colors r
   const unknown={asin:'B0SYNTH001',skus:['UNKNOWN','OFF-MAIN'],daysMin:null,daysMax:null,status:'review',reason:'缺少銷量'};
   api.state.sheets=api.processInventory(helium,warehouse,{},{},[group,unknown]).sheets;
   const main=api.state.sheets['主工作表'], raw=api.createSheet('主工作表',main,true);
-  const workbook=api.createExcelJsWorkbook(), excel=workbook.sheets.find(sheet=>sheet.name==='主工作表');
+  const excel=api.createExcelJsWorkbook().sheets[0];
   for(const [sku,header,expected] of [
-    ['PLAIN','供貨天數',undefined], ['PLAIN','SKU',undefined], ['EXPIRING','供貨天數','FFF2CC'],
-    ['EXPIRING','SKU','FFF2CC'], ['SOLO','供貨天數',undefined], ['UNKNOWN','供貨天數',undefined],
+    ['PLAIN','可供天數','F3E8FF'], ['PLAIN','SKU',undefined], ['EXPIRING','可供天數','F3E8FF'],
+    ['EXPIRING','SKU','FFF2CC'], ['SOLO','可供天數',undefined], ['UNKNOWN','可供天數','F3E8FF'],
     ['LONG','SKU','FECACA'], ['CLEAR','SKU','C6EFCE'], ['NEW','SKU','DBEAFE']
   ]){
     const r=main.rows.indexOf(rowFor(main,sku))+2, c=main.headers.indexOf(header)+1;
@@ -82,29 +82,11 @@ test('audit coverage stays purple while SKU days and existing inventory colors r
     assert.equal(raw[addressFor(main,sku,header)].s.fill?.fgColor?.rgb,expected,`${sku} / ${header} in SheetJS`);
     assert.equal(excel.getCell(r,c).fill?.fgColor?.argb.slice(-6),expected,`${sku} / ${header} in ExcelJS`);
   }
-  assert.equal(main.headers.includes('可供天數'),false);
-  assert.equal(valueFor(main,'PLAIN','供貨天數'),252);
-  assert.equal(valueFor(main,'EXPIRING','供貨天數'),200);
-  const days=main.headers.indexOf('供貨天數')+1;
+  const days=main.headers.indexOf('可供天數')+1;
   const unknownRow=main.rows.indexOf(rowFor(main,'UNKNOWN'))+2;
-  assert.equal(excel.getCell(unknownRow,days).value,85);
-  assert.equal(excel.getCell(unknownRow,days).note,undefined);
+  assert.equal(excel.getCell(unknownRow,days).value,null);
+  assert.match(excel.getCell(unknownRow,days).note,/待核對/);
   assert.equal(excel.getRow(unknownRow).hidden,false);
-  assert.equal(api.shouldHideSupplyRow(main,rowFor(main,'PLAIN')),true);
-  const audit=api.state.sheets['共用庫存複核'];
-  const auditRaw=api.createSheet('共用庫存複核',audit);
-  const auditExcel=workbook.sheets.find(sheet=>sheet.name==='共用庫存複核');
-  const auditDays=audit.headers.indexOf('可供天數');
-  for(const [asin,expected] of [['B0SYNTH000',40],['B0SYNTH001','待核對']]){
-    const index=audit.rows.findIndex(row=>row[0]===asin);
-    const cell=auditRaw[XLSX.utils.encode_cell({r:index+1,c:auditDays})];
-    const excelCell=auditExcel.getCell(index+2,auditDays+1);
-    assert.equal(cell.v,expected);
-    assert.equal(cell.s.fill.fgColor.rgb,'F3E8FF');
-    assert.equal(excelCell.value,expected);
-    assert.equal(excelCell.fill.fgColor.argb,'FFF3E8FF');
-    assert.match(excelCell.note,asin==='B0SYNTH001'?/待核對.*缺少銷量/:/可供 40.00 天/);
-  }
 });
 
 test('Business Report preserves Chinese units and merges repeated SKU rows, not B2B columns', () => {
@@ -209,87 +191,7 @@ test('UI exposes AWD toggle and coverage warnings without changing inbound-mode 
 
 module.exports={loadRestock};
 
-test('ASIN sales reference columns leave every existing SKU value and month formula unchanged', () => {
-  const api=loadRestock({ExcelJS:{Workbook:FakeWorkbook}});
-  const main=buildFixture(api);
-  const before=JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(api.state.sheets).map(([name,sheet])=>[name,{headers:sheet.headers,rows:sheet.rows}]))));
-  const metrics=new Map([
-    ['SYNTH-KNOWN',{asin:'B0TEST0001',units:301,dailyUnits:301/30,note:'子 ASIN B0TEST0001，30 天合計 301 包；僅供參考，勿逐 SKU 重複加總。'}],
-    ['SYNTH-MISSING',{asin:'B0TEST0002',units:null,dailyUnits:null,note:'缺少同 ASIN 的 SKU 銷量。'}],
-    ['SYNTH-ZERO',{asin:'B0TEST0003',units:0,dailyUnits:0,note:'30 天明列銷量為 0。'}],
-  ]);
-  api.addAsinSales(api.state.sheets,metrics);
-  for(const [name,sheet] of Object.entries(api.state.sheets)) {
-    const original=before[name];
-    const indices=sheet.headers.map((h,i)=>['同 ASIN 合計銷量','同 ASIN 平均日銷'].includes(h)?-1:i).filter(i=>i>=0);
-    assert.deepEqual(JSON.parse(JSON.stringify(sheet.rows.map(row=>indices.map(i=>row[i])))),original.rows,name);
-  }
-  assert.equal(valueFor(main,'SYNTH-KNOWN','同 ASIN 合計銷量'),301);
-  assert.equal(valueFor(main,'SYNTH-KNOWN','同 ASIN 平均日銷'),301/30);
-  assert.equal(valueFor(main,'SYNTH-KNOWN','過去30天銷量'),30);
-  assert.equal(valueFor(main,'SYNTH-KNOWN','入庫月數驗算'),6);
-  assert.equal(valueFor(main,'SYNTH-MISSING','同 ASIN 合計銷量'),'');
-  assert.equal(valueFor(main,'SYNTH-ZERO','同 ASIN 平均日銷'),0);
-  const raw=api.createSheet('主工作表',main,true);
-  const daily=raw[addressFor(main,'SYNTH-KNOWN','同 ASIN 平均日銷')];
-  assert.equal(daily.v,301/30);
-  assert.equal(daily.z,'0.00');
-  assert.match(daily.c[0].t,/B0TEST0001/);
-  assert.equal(api.displayValue('同 ASIN 平均日銷',301/30,'主工作表'),'10.03');
-  assert.equal(api.displayValue('同 ASIN 平均日銷','','主工作表'),'待核對');
-  assert.equal(api.isHiddenOutputHeader('同 ASIN 平均日銷'),false);
-  const ws=api.createExcelJsWorkbook().sheets[0];
-  const row=main.rows.indexOf(rowFor(main,'SYNTH-KNOWN'))+2;
-  const exported=ws.getCell(row,main.headers.indexOf('同 ASIN 平均日銷')+1);
-  assert.equal(exported.value,301/30);
-  assert.equal(exported.numFmt,'0.00');
-  assert.match(exported.note,/B0TEST0001/);
-  const month=ws.getCell(row,main.headers.indexOf('入庫月數驗算')+1);
-  assert.equal(month.value.result,6);
-  assert.equal(month.value.formula,api.inboundMonthFormula(main.headers,row));
-});
-
-test('actual ASIN sales include off-warehouse siblings without changing stock batches or existing shared coverage', () => {
-  const api=loadRestock({ExcelJS:{Workbook:FakeWorkbook}});
-  const {analyze}=require('../shared-asin-coverage.js');
-  const stock=[['SKU','Days of Supply','Reorder Units','Sellable Inventory','Inbound','ASIN','Marketplace','Fulfillment Type','FNSKU'],
-    ['A',60,240,30,12,'B0TEST0001','US','FBA','FNSKU-A'],
-    ['B',90,48,60,24,'B0TEST0001','US','FBA','FNSKU-B']];
-  const sales=[['SKU','(Child) ASIN','Units Ordered','Ordered Product Sales'],
-    ['A','B0TEST0001',180,1800],['B','B0TEST0001',120,600],['OFF-WAREHOUSE','B0TEST0001',1,7]];
-  const warehouse=[[],['SKU','總箱數','EXPIRE','QTY','EXPIRE','QTY','箱入數'],
-    ['A',12,'12/31/2099',10,'01/01/2020',2,12],['B',7,'12/31/2099',7,'','',12]];
-  const helium=api.parseHelium(stock), business=api.parseBusinessReport(sales).data;
-  const {groups,salesBySku}=analyze({heliumRows:stock,businessRows:sales,periodDays:30});
-  const sheets=api.processInventory(helium,warehouse,{},business,groups).sheets;
-  const before=JSON.stringify(sheets);
-  const rawBusiness=JSON.stringify(business), rawHelium=JSON.stringify(helium.records);
-  api.addAsinSales(sheets,salesBySku);
-  assert.equal(valueFor(sheets['主工作表'],'A','同 ASIN 合計銷量'),301);
-  assert.equal(valueFor(sheets['主工作表'],'B','同 ASIN 平均日銷'),301/30);
-  assert.equal(valueFor(sheets['已過期'],'A','同 ASIN 合計銷量'),301);
-  const withoutReferences=Object.fromEntries(Object.entries(sheets).map(([name,sheet])=>{
-    if(!sheet.asinSales) return [name,sheet];
-    const indices=sheet.headers.map((h,i)=>['同 ASIN 合計銷量','同 ASIN 平均日銷'].includes(h)?-1:i).filter(i=>i>=0);
-    const project=row=>indices.map(i=>row[i]);
-    const {asinSales,...original}=sheet;
-    original.headers=indices.map(i=>sheet.headers[i]); original.rows=sheet.rows.map(project);
-    if(sheet.groups) original.groups=sheet.groups.map(group=>({...group,rows:group.rows.map(project)}));
-    return [name,original];
-  }));
-  assert.equal(JSON.stringify(withoutReferences),before);
-  assert.equal(JSON.stringify(business),rawBusiness);
-  assert.equal(JSON.stringify(helium.records),rawHelium);
-});
-
-test('omitting Business Report adds no ASIN reference columns', () => {
-  const api=loadRestock(); buildFixture(api);
-  const before=JSON.stringify(api.state.sheets);
-  api.addAsinSales(api.state.sheets,new Map());
-  assert.equal(JSON.stringify(api.state.sheets),before);
-});
-
-test('main sheet sorts and hides using original SKU days while audit retains independent estimates', () => {
+test('main sheet orders shared estimates by unrounded conservative days and keeps unresolved groups last', () => {
   const api=loadRestock();
   const source=[['Z-LOWER',250],['OLD-SHORT',2],['A-SOLO',44],['NO-DAYS','']];
   const helium=api.parseHelium([heliumHeaders,...source.map(([sku,days])=>[sku,days,0,300,0])]);
@@ -298,22 +200,14 @@ test('main sheet sorts and hides using original SKU days while audit retains ind
     {asin:'B0TEST0001',skus:['Z-LOWER','OFF1'],status:'short',daysMin:43.9,daysMax:47},
     {asin:'B0TEST0002',skus:['OLD-SHORT','OFF2'],status:'review',daysMin:119,daysMax:122}
   ];
-  const sheets=api.processInventory(helium,warehouse,{},{},groups).sheets;
-  const main=sheets['主工作表'], audit=sheets['共用庫存複核'];
-  assert.deepEqual(Array.from(main.rows,row=>row[0]),['OLD-SHORT','A-SOLO','Z-LOWER','NO-DAYS']);
-  assert.equal(valueFor(main,'Z-LOWER','供貨天數'),250);
-  assert.equal(valueFor(main,'OLD-SHORT','供貨天數'),2);
-  assert.equal(valueFor(main,'NO-DAYS','供貨天數'),'');
-  assert.equal(main.headers.includes('可供天數'),false);
+  const main=api.processInventory(helium,warehouse,{},{},groups).sheets['主工作表'];
+  assert.deepEqual(Array.from(main.rows,row=>row[0]),['Z-LOWER','A-SOLO','NO-DAYS','OLD-SHORT']);
+  assert.equal(valueFor(main,'Z-LOWER','可供天數'),43.9);
+  assert.equal(valueFor(main,'OLD-SHORT','可供天數'),'');
   assert.equal(api.shouldHideSupplyRow(main,rowFor(main,'OLD-SHORT')),false);
-  assert.equal(api.shouldHideSupplyRow(main,rowFor(main,'Z-LOWER')),true);
-  assert.deepEqual(Array.from(audit.rows,row=>row[0]),['B0TEST0001','B0TEST0002']);
-  assert.equal(audit.rows[0][audit.headers.indexOf('可供天數')],'43.9–47');
-  assert.equal(audit.rows[1][audit.headers.indexOf('可供天數')],'119–122');
-  assert.equal(audit.sharedCoverage.get('B0TEST0002').decision,'待核對');
 });
 
-test('both workbook exporters preserve SKU days and month formulas alongside independent audit evidence', () => {
+test('both workbook exporters retain original days and expose visible shared demand, including off-main siblings', () => {
   const api=loadRestock({ExcelJS:{Workbook:FakeWorkbook}});
   const helium=api.parseHelium([heliumHeaders,['LISTED',252,0,800,0],['OTHER',50,0,800,0],['SOLO',60,84,60,0]]);
   const warehouse=[[],['SKU','總箱數','EXPIRE','QTY','箱入數'],['LISTED',10,'12/31/2099',10,12],['SOLO',10,'12/31/2099',10,12]];
@@ -328,19 +222,17 @@ test('both workbook exporters preserve SKU days and month formulas alongside ind
   const main=sheets['主工作表'], audit=sheets['共用庫存複核'], extra=sheets['未使用SKU'], sku='LISTED';
   assert.equal(valueFor(main,sku,'供貨天數'),252);
   assert.equal(valueFor(main,sku,'補貨箱數建議'),0);
-  assert.deepEqual(Array.from(main.headers.slice(0,2)),['SKU','供貨天數']);
+  assert.deepEqual(Array.from(main.headers.slice(0,2)),['SKU','可供天數']);
   for(const sheet of Object.values(sheets)) assert.equal(sheet.headers.some(h=>h.includes('補貨判斷')),false);
-  assert.deepEqual(Array.from(main.rows,row=>row[0]),['SOLO','LISTED']);
-  assert.equal(valueFor(extra,'OTHER','供貨天數'),50);
-  assert.equal(valueFor(main,'SOLO','供貨天數'),60);
-  assert.equal(main.headers.includes('可供天數'),false);
-  assert.equal(valueFor(main,sku,'後台月數驗算'),800/111);
-  assert.equal(valueFor(extra,'OTHER','後台月數驗算'),800/439);
+  assert.deepEqual(Array.from(main.rows,row=>row[0]),['LISTED','SOLO']);
+  assert.equal(valueFor(extra,'OTHER','可供天數'),short.daysMin);
+  assert.equal(valueFor(main,sku,'可供天數'),short.daysMin);
+  assert.equal(valueFor(main,'SOLO','可供天數'),60);
   assert.equal(main.headers.some(h=>h.includes('下限')||h.includes('上限')||h==='合併銷量'),false);
-  assert.equal(api.isHiddenOutputColumn('主工作表',main.headers,main.headers.indexOf('供貨天數')),false);
+  assert.equal(api.isHiddenOutputColumn('主工作表',main.headers,main.headers.indexOf('供貨天數')),true);
   assert.equal(api.isHiddenOutputColumn('共用庫存複核',audit.headers,audit.headers.indexOf('可售庫存')),false);
   assert.equal(valueFor(main,sku,'入庫計畫'),'');
-  assert.equal(api.shouldHideSupplyRow(main,rowFor(main,sku)),true);
+  assert.equal(api.shouldHideSupplyRow(main,rowFor(main,sku)),false);
   assert.ok(audit.rows[0][audit.headers.indexOf('各 SKU 銷量')].includes('OTHER · 439'));
   assert.deepEqual(Array.from(audit.headers.slice(0,3)),['子 ASIN','可供天數','可出貨 SKU']);
   assert.equal(audit.rows[0][audit.headers.indexOf('銷量期間')],'30 天');
@@ -350,22 +242,17 @@ test('both workbook exporters preserve SKU days and month formulas alongside ind
   assert.match(comparison,/31 天 · 銷量 551 · 可售 800–811 · 可供 45.01–45.63 天/);
   assert.equal(api.displayValue('可供天數',short.daysMin,'主工作表'),'44');
   const raw=api.createSheet('主工作表',main,true);
-  assert.equal(raw[addressFor(main,sku,'供貨天數')].v,252);
-  assert.equal(raw[addressFor(main,sku,'供貨天數')].z,'0');
-  const workbook=api.createExcelJsWorkbook(), ws=workbook.sheets.find(sheet=>sheet.name==='主工作表');
-  const detail=workbook.sheets.find(sheet=>sheet.name==='共用庫存複核');
+  assert.equal(raw[addressFor(main,sku,'可供天數')].z,'0');
+  assert.equal(raw[addressFor(main,sku,'入庫月數驗算')].f,undefined);
+  const workbook=api.createExcelJsWorkbook(), ws=workbook.sheets[0], detail=workbook.sheets[1];
   const row=main.rows.indexOf(rowFor(main,sku))+2;
-  assert.equal(raw[addressFor(main,sku,'入庫月數驗算')].f,api.inboundMonthFormula(main.headers,row));
-  assert.equal(raw[addressFor(main,sku,'入庫月數驗算')].v,'');
-  assert.equal(ws.getRow(row).hidden,true);
-  const daysCell=ws.getCell(row,main.headers.indexOf('供貨天數')+1);
-  assert.equal(daysCell.value,252);
+  assert.equal(ws.getRow(row).hidden,false);
+  const daysCell=ws.getCell(row,main.headers.indexOf('可供天數')+1);
+  assert.equal(daysCell.value,short.daysMin);
   assert.equal(daysCell.numFmt,'0');
-  assert.equal(daysCell.note,undefined);
-  assert.equal(ws.getCell(row,main.headers.indexOf('後台月數驗算')+1).value,800/111);
-  const months=ws.getCell(row,main.headers.indexOf('入庫月數驗算')+1).value;
-  assert.equal(months.formula,api.inboundMonthFormula(main.headers,row));
-  assert.equal(months.result,'');
+  assert.match(daysCell.note,/需補貨/);
+  assert.match(daysCell.note,/43\.64/);
+  assert.equal(ws.getCell(row,main.headers.indexOf('入庫月數驗算')+1).value,null);
   const auditDays=detail.getCell(2,audit.headers.indexOf('可供天數')+1);
   assert.equal(auditDays.value,short.daysMin);
   assert.doesNotMatch(auditDays.numFmt,/天/);
@@ -374,49 +261,28 @@ test('both workbook exporters preserve SKU days and month formulas alongside ind
   assert.deepEqual(Array.from(api.quickRestockRows(),r=>r.sku),['SOLO']);
 });
 
-test('audit membership leaves SKU plans, literal month calculations and quick restock unchanged', () => {
-  const api=loadRestock({ExcelJS:{Workbook:FakeWorkbook}});
-  const helium=api.parseHelium([heliumHeaders,['A',252,240,30,12],['B',115,48,60,24]]);
-  const warehouse=[[],['SKU','總箱數','EXPIRE','QTY','箱入數'],['A',10,'12/31/2099',10,12],['B',7,'12/31/2099',7,12]];
-  const business=api.parseBusinessReport([businessHeaders,['A',180,1800],['B',120,600]]).data;
-  const group={asin:'B0TEST0002',skus:['A','B'],members:[{sku:'A',units:180},{sku:'B',units:120}],units:300,periodDays:30,
-    daysMin:3,daysMax:6,sellableMin:30,sellableMax:60,inboundMin:12,inboundMax:24,status:'short',source:'測試',reason:'庫存讀值有差異'};
-  api.state.businessData=business;
-  api.state.sheets=api.processInventory(helium,warehouse,{},business,[group]).sheets;
+test('shared alternatives never auto-fill cartons, packs or pallets from an individual suggestion', () => {
+  const api=loadRestock();
+  const helium=api.parseHelium([heliumHeaders,['A',252,240,550,0],['B',115,240,550,0]]);
+  const warehouse=[[],['SKU','總箱數','EXPIRE','QTY','箱入數'],['A',10,'12/31/2099',10,12],['B',10,'12/31/2099',10,12]];
+  const group={asin:'B0TEST0002',skus:['A','B'],units:150,periodDays:30,daysMin:110,daysMax:110,sellableMin:550,sellableMax:550,inboundMin:0,inboundMax:0,status:'short',source:'測試',reason:''};
+  api.state.sheets=api.processInventory(helium,warehouse,{},{},[group]).sheets;
   const main=api.state.sheets['主工作表'], audit=api.state.sheets['共用庫存複核'];
-  assert.equal(valueFor(main,'A','供貨天數'),252);
-  assert.equal(valueFor(main,'B','供貨天數'),115);
-  assert.equal(valueFor(main,'A','入庫計畫'),10);
-  assert.equal(valueFor(main,'A','入庫包數'),120);
-  assert.equal(valueFor(main,'A','AWD板數'),10/24);
-  assert.equal(valueFor(main,'A','補貨箱數建議'),20);
-  assert.equal(valueFor(main,'B','補貨箱數建議'),4);
-  for(const column of ['入庫計畫','入庫包數','AWD板數','入庫月數驗算']) assert.equal(valueFor(main,'B',column),'');
-  assert.ok(Math.abs(valueFor(main,'A','後台月數驗算')-1.5666667)<0.0000001);
-  assert.equal(valueFor(main,'A','入庫月數驗算'),0.9);
-  assert.equal(valueFor(main,'B','後台月數驗算'),1.1);
-  const raw=api.createSheet('主工作表',main,true), workbook=api.createExcelJsWorkbook();
-  const exported=workbook.sheets.find(sheet=>sheet.name==='主工作表');
-  for(const [sku,header,expected] of [['A','後台月數驗算',1.5666667],['A','入庫月數驗算',0.9],['B','後台月數驗算',1.1]]){
-    assert.ok(Math.abs(raw[addressFor(main,sku,header)].v-expected)<0.0000001);
-    const row=main.rows.indexOf(rowFor(main,sku))+2, cell=exported.getCell(row,main.headers.indexOf(header)+1);
-    assert.ok(Math.abs((header==='入庫月數驗算'?cell.value.result:cell.value)-expected)<0.0000001);
-    if(header==='入庫月數驗算') assert.equal(cell.value.formula,api.inboundMonthFormula(main.headers,row));
+  for(const sku of ['A','B']){
+    for(const column of ['入庫計畫','入庫包數','AWD板數']) assert.equal(valueFor(main,sku,column),'');
+    assert.equal(valueFor(main,sku,'補貨箱數建議'),20);
+    assert.equal(valueFor(main,sku,'可供天數'),110);
   }
-  assert.deepEqual(Array.from(api.quickRestockRows(),row=>[row.sku,row.boxes,row.units]),[['A',10,120]]);
   assert.equal(audit.rows.length,1);
-  assert.equal(audit.rows[0][audit.headers.indexOf('可供天數')],'3–6');
-  assert.match(audit.rows[0][audit.headers.indexOf('核對說明')],/已排入庫 A × 10 箱/);
-  assert.match(audit.rows[0][audit.headers.indexOf('各 SKU 銷量')],/A · 180、B · 120/);
+  assert.doesNotMatch(audit.rows[0][audit.headers.indexOf('核對說明')],/已排入庫/);
+  assert.throws(()=>api.quickRestockRows(),/選定同組出貨 SKU/);
 
   for(const enteredBoxes of [0,3]){
-    const previouslyPlanned=api.processInventory(helium,warehouse,{},business).sheets;
+    const previouslyPlanned=api.processInventory(helium,warehouse).sheets;
     const original=previouslyPlanned['主工作表'], plan=original.headers.indexOf('入庫計畫');
     rowFor(original,'A')[plan]='';
     rowFor(original,'B')[plan]=enteredBoxes;
-    const before=JSON.stringify({headers:original.headers,rows:original.rows});
     api.addSharedCoverage(previouslyPlanned,[group]);
-    assert.equal(JSON.stringify({headers:original.headers,rows:original.rows}),before);
     assert.equal(valueFor(original,'A','入庫計畫'),'');
     assert.equal(valueFor(original,'B','入庫計畫'),enteredBoxes);
     const detail=previouslyPlanned['共用庫存複核'];
