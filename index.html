@@ -262,7 +262,6 @@
   <link rel="stylesheet" href="workspace-shell.css" />
   <link rel="stylesheet" href="catalog-alignment-status.css" />
   <link rel="stylesheet" href="product-update-entry.css" />
-  <link rel="stylesheet" href="smart-area.css?v=20261216a" />
 </head>
 <body>
 <header class="app-header">
@@ -272,7 +271,7 @@
       <div class="brand-copy"><strong>補貨工作台</strong><span>Jasper Pet Care Products, Inc.</span></div>
     </div>
     <nav class="top-tabs" aria-label="功能選單">
-      <a class="top-tab active" href="index.html" aria-current="page">補貨整合</a><a class="top-tab" href="index.html?view=smart">智慧區</a>
+      <a class="top-tab active" href="index.html" aria-current="page">補貨整合</a>
       <a class="top-tab" href="inbound-plan.html">入庫計畫</a>
       <a class="top-tab" href="shipment.html">棧板擷取</a>
       <a class="top-tab" href="sorter.html">FBA 整理</a>
@@ -282,70 +281,7 @@
     <button id="clearWorkspaceBtn" class="clear-workspace" type="button">開始新批次</button>
   </div>
 </header>
-<main id="smartArea" hidden>
-  <div class="sm-heading">
-    <div><h1>智慧補貨</h1><p>整理待補品項，核對例外，再分批帶入入庫計畫。</p></div>
-    <button type="button" id="smartSources" class="sm-btn sm-quiet">開啟三個來源 <span aria-hidden="true">↗</span></button>
-  </div>
-  <div id="smartSourceFeedback" aria-live="polite"></div>
-  <section class="sm-panel sm-input" aria-label="補貨來源">
-    <div class="sm-input-head">
-      <div><h2>本批檔案</h2><span id="smartFileCount"></span></div>
-      <div class="sm-tools"><label id="smartPeriod" hidden>報表天數 <input id="smartDays" type="number" min="1" step="1" inputmode="numeric" placeholder="30" data-no-persist></label>
-        <button id="smartToggleFiles" class="sm-text" type="button" aria-controls="smartUpload" aria-expanded="true" hidden>更換檔案</button></div>
-    </div>
-    <div id="smartUpload">
-      <input id="smartFiles" type="file" accept=".csv,.xlsx,.xls,.txt" multiple hidden>
-      <button id="smartDrop" type="button">
-        <svg viewBox="0 0 32 32" width="33" height="33" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21V4m-7 7 7-7 7 7M5 19v6q0 3 3 3h16q3 0 3-3v-6"/></svg>
-        <strong>拖入檔案，或點此選取</strong><span>可一次選取多份 CSV 和 Excel</span>
-      </button>
-      <ul id="smartFileList"></ul>
-    </div>
-    <div class="sm-input-foot"><p id="smartStatus" role="status">正在確認本批檔案…</p>
-      <button id="smartAnalyze" class="sm-btn sm-primary" type="button" disabled>分析補貨</button>
-    </div>
-  </section>
-  <details id="smartReview" hidden><summary id="smartReviewTitle">來源資料核對</summary><div id="smartReviewSlot"></div></details>
-  <section id="smartResult" hidden aria-label="本批分析">
-    <div id="smartMetrics" class="sm-panel" aria-live="polite"></div>
-    <div id="smartResultWarning" role="alert" hidden></div>
-    <section class="sm-panel sm-plan">
-      <div class="sm-row sm-plan-head">
-        <div id="smartViews" role="group" aria-label="切換清單">
-          <button type="button" data-view="plan" aria-pressed="true">分批清單</button>
-          <button type="button" data-view="issues" aria-pressed="false">需留意 <span id="smartIssueCount"></span></button>
-          <button type="button" data-view="excluded" aria-pressed="false">暫不排入 <span id="smartExcludedCount"></span></button>
-        </div>
-        <button class="sm-text" type="button" id="smartDownload">下載全部清單 ↓</button>
-      </div>
-      <div id="smartPlan">
-        <div class="sm-row sm-batch"><div id="smartParts" role="group" aria-label="選擇分批"></div><span id="smartProgress"></span></div>
-        <div id="smartGroups" hidden></div>
-        <div id="smartPlanActions">
-          <div><strong id="smartPartTotal"></strong><p id="smartPartHint"></p></div>
-          <button type="button" id="smartHandoff" class="sm-btn sm-primary">帶入入庫計畫 →</button>
-        </div>
-        <div id="smartTableWrap" class="sm-table-wrap">
-          <table aria-label="本批入庫明細"><thead><tr><th>SKU ／ 子 ASIN</th><th>供貨天數</th><th>ASIN 合計銷量</th><th>ASIN 日銷</th><th>效期</th><th>箱數</th><th>包數</th><th>操作</th></tr></thead><tbody id="smartRows"></tbody></table>
-        </div>
-        <p id="smartEmpty" hidden></p>
-      </div>
-      <div id="smartExceptions" hidden>
-        <div class="sm-row sm-filter"><label>類型 <select id="smartKind" data-no-persist><option value="">全部</option></select></label><input type="search" id="smartSearch" placeholder="搜尋 SKU 或說明" aria-label="搜尋需要留意的項目" data-no-persist></div>
-        <div class="sm-table-wrap"><table aria-label="需要留意的項目"><thead><tr><th>SKU</th><th>類型</th><th>說明</th></tr></thead><tbody id="smartIssueRows"></tbody></table></div>
-      </div>
-      <div id="smartExcluded" hidden><div class="sm-table-wrap"><table aria-label="暫不排入清單"><thead><tr><th>SKU</th><th>效期</th><th>箱數</th><th>包數</th><th>操作</th></tr></thead><tbody id="smartRemovedRows"></tbody></table></div></div>
-    </section>
-    <p class="sm-note" id="smartMethod"></p>
-  </section>
-  <section id="smartStart" aria-label="智慧區操作說明">
-    <div><b>01</b><strong>自動辨識檔案</strong><p>沿用補貨整合的檔案。加入銷售報表後，可看同 ASIN 的合計銷量與日銷。</p></div>
-    <div><b>02</b><strong>集中核對例外</strong><p>標出效期、庫存和銷量疑點，提醒同一 ASIN 有多個 SKU 同時排入。</p></div>
-    <div><b>03</b><strong>每批最多 25 個 SKU</strong><p>保留各 SKU 的箱數，逐批核對、下載模板。智慧區不會送出 Amazon 貨件。</p></div>
-  </section>
-</main>
-<main id="restockArea">
+<main>
   <section class="hero">
     <h1>三個檔案，完成補貨整理</h1>
     <p>放入 Helium 10 與 Inventory 即可整理。加入美國站 Business Report，可查看同一子 ASIN 的合計銷量與平均日銷，各 SKU 的庫存及補貨各自計算。</p>
@@ -505,8 +441,6 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="fba-core.js?v=20260804a"></script>
-<script src="smart-plan.js?v=20261216a"></script>
-<script src="smart-area.js?v=20261216a"></script>
 <script src="asin-sales.js?v=20261216b"></script>
 <script src="shared-asin-coverage.js?v=20261216b"></script>
 <script>
@@ -1346,13 +1280,6 @@
       }
       return batch;
     }
-    function buildRestock(heliumRows,inventoryRows,businessRows,businessData){
-      const helium=parseHelium(heliumRows,issueChoices.helium);
-      const report=analyzeAsinReport(heliumRows,businessRows);
-      const {sheets}=processInventory(helium,inventoryRows,issueChoices.inventory,businessData,report.groups);
-      if(businessRows.length) addAsinSales(sheets,report.salesBySku);
-      return {sheets,helium,report};
-    }
     async function run(options={}){
       const silent=Boolean(options?.silent);
       try{
@@ -1369,9 +1296,9 @@
         const inventoryRows=preflightChecks.inventory.rows||await readWorkbookFirstSheetAsRows(inventoryFile);
         const businessRows=isValidCheck(preflightChecks.business)?(preflightChecks.business.rows||await readWorkbookFirstSheetAsRows(businessFile)):[];
         state.businessData=businessRows.length?(preflightChecks.business.businessData||parseBusinessReport(businessRows).data):{};
-        const {sheets,report}=buildRestock(heliumRows,inventoryRows,businessRows,state.businessData);
-        const {groups,salesBySku,periodDays:reportDays}=report;
-        state.sheets=sheets;
+        const {groups,salesBySku,periodDays:reportDays}=analyzeAsinReport(heliumRows,businessRows);
+        state.sheets=processInventory(parseHelium(heliumRows,issueChoices.helium),inventoryRows,issueChoices.inventory,state.businessData,groups).sheets;
+        if(businessRows.length) addAsinSales(state.sheets,salesBySku);
         state.activeSheet='主工作表';
         if(!silent){
           const mainSheet=state.sheets['主工作表'];
@@ -1406,7 +1333,8 @@
     }
 
 
-    function restockCandidates(sheet){
+    function quickRestockRows(){
+      const sheet=state.sheets?.['主工作表'];
       if(!sheet) throw new Error('請先完成補貨整理。');
       const headers=sheet.headers||[], skuIdx=headers.indexOf('SKU'), planIdx=headers.indexOf('入庫計畫'), suggestionIdx=headers.indexOf('補貨箱數建議'), packIdx=headers.indexOf('箱入數');
       const expireIdx=headers.findIndex(isExpiryHeader), qtyIdx=expireIdx===-1?-1:headers.findIndex((h,i)=>i>expireIdx&&isQtyHeader(h));
@@ -1419,11 +1347,8 @@
         if(!boxes&&suggestion>=5&&firstQty>=suggestion) boxes=suggestion;
         if(!sku||!expiry||!pack||boxes<5||firstQty<boxes) continue;
         picked.push({sku,boxes,units:boxes*pack,expiry,source:toNumber(row[planIdx])>0?'主表自動入庫計畫':'補貨建議'});
+        if(picked.length===25) break;
       }
-      return picked;
-    }
-    function quickRestockRows(){
-      const picked=restockCandidates(state.sheets?.['主工作表']).slice(0,25);
       if(!picked.length) throw new Error('目前沒有可自動選取的品項。需至少 5 箱且第一批效期庫存足夠。');
       return picked;
     }
@@ -1859,7 +1784,6 @@
         const sku=fixSku(rawSku); skus.add(sku);
         const totalRaw=row[cols.totalCartonsIdx], totalText=String(totalRaw??'').trim();
         if(totalText&&!isNumericLike(totalRaw)) addDiagnostic('總箱數格式',sku,`Excel 第 ${r+1} 列 · ${colLetter(cols.totalCartonsIdx)}${r+1}`,`總箱數「${compactValue(totalRaw)}」不是有效數字。`,'整理時會按 0 計算');
-        if(totalText&&isNumericLike(totalRaw)&&!Number.isSafeInteger(toNumber(totalRaw))) addDiagnostic('總箱數格式',sku,`Excel 第 ${r+1} 列`,'總箱數必須是整數。','請核對庫存，智慧區將暫不排入');
         const total=Math.max(0,Math.round(toNumber(totalRaw)));
         const packRaw=row[cols.packIdx];
         if(total>0&&(!isNumericLike(packRaw)||toNumber(packRaw)<=0)) addDiagnostic('箱入數缺漏',sku,`Excel 第 ${r+1} 列 · ${colLetter(cols.packIdx)}${r+1}`,`有 ${total} 箱庫存，但箱入數是「${compactValue(packRaw)}」。`,'補貨箱數建議將留白');
@@ -1877,7 +1801,6 @@
           if(qtyText&&!qtyIsNumeric) addDiagnostic('QTY 格式',sku,`Excel 第 ${r+1} 列 · ${pair.qtyIdx===-1?'缺少 QTY 欄':`${colLetter(pair.qtyIdx)}${r+1}`}`,`QTY「${compactValue(qtyRaw)}」不是有效數字。`,'整理時會按 0 計算');
           if(expiryText&&!expiryDate&&qtyIsNumeric&&toNumber(qtyRaw)>0) addDiagnostic('效期格式',sku,`Excel 第 ${r+1} 列 · ${colLetter(pair.expiryIdx)}${r+1}`,`效期「${expiryText}」無法辨識，對應 QTY 為 ${Math.round(toNumber(qtyRaw))}。`,'批次會暫列為未知效期');
           if(qtyText&&qtyIsNumeric&&toNumber(qtyRaw)<0) addDiagnostic('QTY 負數',sku,`Excel 第 ${r+1} 列 · ${colLetter(pair.qtyIdx)}${r+1}`,`QTY 為 ${toNumber(qtyRaw)}。`,'整理時會按 0 計算');
-          if(qtyText&&qtyIsNumeric&&!Number.isSafeInteger(toNumber(qtyRaw))) addDiagnostic('QTY 格式',sku,`Excel 第 ${r+1} 列`,'批次箱數必須是整數。','請核對庫存，智慧區將暫不排入');
           const qty=isNumericLike(qtyRaw)?Math.max(0,Math.round(toNumber(qtyRaw))):0;
           if(qty>0&&!expiryText) addDiagnostic('QTY 缺效期',sku,`Excel 第 ${r+1} 列 · ${pair.qtyIdx===-1?'QTY':`${colLetter(pair.qtyIdx)}${r+1}`}`,`QTY ${qty} 已填寫，但左側效期是空白。`,'批次會暫列為未知效期');
           if(expiryDate&&!qtyText&&total>0) addDiagnostic('效期缺 QTY',sku,`Excel 第 ${r+1} 列 · ${colLetter(pair.expiryIdx)}${r+1}`,`效期「${expiryText}」已填寫，但對應 QTY 是空白。`,'此效期批次按 0 箱計算');
@@ -1905,30 +1828,6 @@
       if(stale) diagnostics.push({id:'business-file-age',kind:'diagnostic',label:'檔案日期',source:'Business Report',sku:'—',location:file.name,detail:stale,handling:'仍可整理；請確認報表期間'});
       return {rows,skus,businessData:parsed.data,warnings:[],decisions:[],diagnostics,notes:[],detail:`${skus.size} 個 SKU · ${parsed.rawRows} 筆來源列 · ${Object.values(parsed.data).reduce((sum,item)=>sum+item.units,0).toLocaleString('en-US')} 包${zeroSales?` · ${zeroSales} 個銷量或銷售額為 0`:''}`};
     }
-    let smartPanel;
-    function smartInputs(){
-      const {helium,inventory,business}=preflightChecks;
-      const {sheets,helium:stock,report}=buildRestock(helium.rows,inventory.rows,business.rows||[],business.businessData||{});
-      const asinBySku=new Map();
-      for(const [sku,record] of stock.map){
-        const metric=report.salesBySku.get(sku);
-        const asin=metric ? metric.status==='unknown'?'':metric.asin : String(record._asin||'').toUpperCase();
-        if(/^[A-Z0-9]{10}$/.test(asin)) asinBySku.set(sku,asin);
-      }
-      const diagnostics=getIssueItems().filter(item=>item.kind==='diagnostic');
-      const pair=helium.skus?.size&&inventory.skus?.size?getPairStats():null;
-      if(pair&&pair.ratio<.5) diagnostics.push({label:'SKU 對應率偏低',sku:'—',source:'SKU 對照',
-        detail:`只有 ${pair.matched} 個 SKU 同時出現在兩份檔案，請核對是否為同一批。`});
-      const pending=new Set();
-      for(const kind of ['helium','inventory']){
-        for(const decision of preflightChecks[kind].decisions){
-          if(!issueConfirmations[kind][decision.sku]) pending.add(decision.sku);
-        }
-      }
-      const main=sheets['主工作表'];
-      const candidates=main.rows.length&&main.headers.some(isExpiryHeader)?restockCandidates(main).filter(row=>!pending.has(row.sku)):[];
-      return {sheets,candidates,asinBySku,diagnostics,pending};
-    }
     function resetGeneratedResult(){
       state.workbook=null; state.sheets=null;
       $('downloadBtn').disabled=true; $('resultCard').style.display='none';
@@ -1952,7 +1851,6 @@
       const overview=renderPreflight();
       const inputIssue=sharedInputIssue();
       $('runBtn').disabled=!overview.ready||Boolean(inputIssue);
-      smartPanel?.refresh();
       $('flashRestockBtn').disabled=!overview.ready||Boolean(inputIssue);
       $('calculateInventoryValueBtn').disabled=!(inventoryReady&&businessReady);
       syncValueMode();
@@ -2104,29 +2002,20 @@
       }catch(error){ setStatus(error?.message||'Excel 產生失敗。',true); }
       finally{ button.disabled=false; }
     });
-    if(window.FBASmartArea){
-      smartPanel=window.FBASmartArea.mount({
-        checks:preflightChecks, assign:assignRestockFile, clear:clearRestockFile, classify:restockKind,
-        build:smartInputs, currentBatchId, pairStats:getPairStats, inputIssue:sharedInputIssue,
-        issueChoices, issueConfirmations, renderPreflight,
-      });
-    }
     window.addEventListener('fba-workspace-ready',async()=>{
-      try{
-        if(!window.FBAWorkspaceFiles) return;
-        const saved=await window.FBAWorkspaceFiles.loadAll();
-        for(const kind of ['helium','inventory','business']){
-          if(saved[kind]&&!validationTokens[kind]) await assignRestockFile(kind,saved[kind],false);
-        }
-        syncValueMode();
-      }finally{ smartPanel?.ready(); }
+      if(!window.FBAWorkspaceFiles) return;
+      const saved=await window.FBAWorkspaceFiles.loadAll();
+      if(saved.helium) await assignRestockFile('helium',saved.helium,false);
+      if(saved.inventory) await assignRestockFile('inventory',saved.inventory,false);
+      if(saved.business) await assignRestockFile('business',saved.business,false);
+      syncValueMode();
     });
     window.addEventListener('fba-value-mode-changed',event=>syncValueMode(Boolean(event.detail?.enabled)));
     window.addEventListener('storage',event=>{if(event.key==='fba-workspace:value-mode')syncValueMode(event.newValue==='open');});
     renderFileLog('helium'); renderFileLog('inventory'); renderFileLog('business'); renderPreflight(); syncValueMode();
   })();
 </script>
-<script src="shared-workspace.js?v=20261216smart1"></script>
+<script src="shared-workspace.js?v=20260904a"></script>
 <script src="catalog-alignment-status.js"></script>
 <script src="catalog-alignment-ui.js" data-catalog-alignment-site="fba" data-local-manifest="./catalog-alignment.json" data-peer-manifest="../Supply/catalog-alignment.json"></script>
 <script src="vendor/xlsx.full.min.js"></script>

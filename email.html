@@ -139,7 +139,7 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
 <link rel="stylesheet" href="catalog-alignment-status.css" />
 <link rel="stylesheet" href="product-update-entry.css" />
 </head>
-<body><header class="app-header"><div class="header-inner"><div class="brand"><div class="brand-mark">J</div><div class="brand-copy"><strong>補貨工作台</strong><span>Jasper Pet Care Products, Inc.</span></div></div><nav class="top-tabs" aria-label="功能選單"><a class="top-tab" href="index.html">補貨整合</a><a class="top-tab" href="index.html?view=smart">智慧區</a><a class="top-tab" href="inbound-plan.html">入庫計畫</a><a class="top-tab" href="shipment.html">棧板擷取</a><a class="top-tab" href="sorter.html">FBA 整理</a><a class="top-tab active" href="email.html?v=154" aria-current="page">出貨通知</a><a class="top-tab" href="replenishment-tools.html">補貨工具</a></nav><button id="clearWorkspaceBtn" class="clear-workspace" type="button">開始新批次</button></div></header>
+<body><header class="app-header"><div class="header-inner"><div class="brand"><div class="brand-mark">J</div><div class="brand-copy"><strong>補貨工作台</strong><span>Jasper Pet Care Products, Inc.</span></div></div><nav class="top-tabs" aria-label="功能選單"><a class="top-tab" href="index.html">補貨整合</a><a class="top-tab" href="inbound-plan.html">入庫計畫</a><a class="top-tab" href="shipment.html">棧板擷取</a><a class="top-tab" href="sorter.html">FBA 整理</a><a class="top-tab active" href="email.html?v=154" aria-current="page">出貨通知</a><a class="top-tab" href="replenishment-tools.html">補貨工具</a></nav><button id="clearWorkspaceBtn" class="clear-workspace" type="button">開始新批次</button></div></header>
 <main>
 <section class="page-hero"><h1>出貨通知</h1><p>逐項確認 Pickup Date 與車數，再產生給 Tiffany 的信件。</p></section>
 
@@ -148,7 +148,6 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
       <h2>出貨通知信件產生器</h2>
       <label for="emailData">貼上 SKU 資料</label>
       <textarea id="emailData" style="width:100%;min-height:220px" placeholder="SKU&#9;CTN&#9;Quantity&#9;EXPIRE&#10;ATS01&#9;94&#9;8460&#9;9/27"></textarea><span class="field-help">會自動帶入「入庫計畫」的四欄資料；仍可在這裡修改，Quantity 會顯示在 CTN 右側。</span>
-      <p id="smartEmailNotice" class="workspace-source" hidden aria-live="polite"></p>
       <div class="shipping-fields">
         <div class="field-block"><label for="pickupDateButton">Pickup Date</label><input id="pickupDate" type="hidden" /><button id="pickupDateButton" class="date-picker-button placeholder" type="button" aria-haspopup="dialog" aria-expanded="false">XXXX/XX/XX</button><div id="pickupCalendar" class="date-popover" role="dialog" aria-label="選擇 Pickup Date" hidden><div class="calendar-head"><button id="calendarPrev" class="calendar-nav" type="button" aria-label="上個月">‹</button><strong id="calendarTitle"></strong><button id="calendarNext" class="calendar-nav" type="button" aria-label="下個月">›</button></div><div class="calendar-week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div><div id="calendarGrid" class="calendar-grid"></div></div><span class="field-help">會優先帶入「FBA 整理」讀到的日期，仍需在下方勾選確認。</span></div>
         <div class="field-block"><label for="truckCount">分成幾車</label><input id="truckCount" type="number" min="1" max="99" step="1" inputmode="numeric" placeholder="輸入車數" aria-label="本次貨件車數" /><span class="field-help">會優先帶入 FBA 整理的車數，也可以直接輸入修改。</span></div>
@@ -166,7 +165,6 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
     </div>
   </section>
 </main>
-<script src="smart-handoff.js?v=20261216a"></script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -179,20 +177,7 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
     const year=Number(match[1]),month=Number(match[2]),day=Number(match[3]),date=new Date(Date.UTC(year,month-1,day));
     return month>=1&&month<=12&&day>=1&&day<=31&&date.getUTCFullYear()===year&&date.getUTCMonth()===month-1&&date.getUTCDate()===day;
   };
-  let emailHtml = '', emailPlain='', emailSubject='', calendarCursor=new Date(), smartEmailVersion='';
-  function smartEmailState(){
-    let batch=null;try{batch=JSON.parse(localStorage.getItem('fba-workspace:batch-meta')||'null')}catch{}
-    return window.FBASmartHandoff?.notificationState(localStorage,batch?.id)||{smart:false};
-  }
-  function clearEmailPreview(){emailHtml='';emailPlain='';emailSubject='';smartEmailVersion='';$('emailOutput').hidden=true;$('emailPreview').innerHTML='';setCopyState();}
-  function currentSmartEmail(){
-    const state=smartEmailState();
-    if(state.smart&&(!state.ready||$('emailData').value.trim()!==state.value.trim()||smartEmailVersion!==state.version)){
-      clearEmailPreview();$('emailMeta').textContent='智慧分批資料已變更，請重新核對並產生信件。';return false;
-    }
-    return true;
-  }
-  $('emailData').addEventListener('fba-inbound-applied',()=>{clearEmailPreview();$('emailMeta').textContent='入庫資料已更新，請重新核對並產生信件。';});
+  let emailHtml = '', emailPlain='', emailSubject='', calendarCursor=new Date();
   function setCopyState(kind=''){
     [['subject','copySubjectBtn','複製主旨'],['body','copyBodyBtn','複製內容']].forEach(([name,id,label])=>{const button=$(id);button.classList.toggle('copied',name===kind);button.textContent=name===kind?'已複製':label});
   }
@@ -256,15 +241,7 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
     return {rows,totalCtn:rows.reduce((sum,r)=>sum+r.ctn,0),totalQuantity:rows.reduce((sum,r)=>sum+r.quantity,0)};
   }
   function shipmentDataForType(shipmentType,rawValue){
-    if(shipmentType!=='AWD'){
-      const smart=smartEmailState();
-      if(smart.smart){
-        if(!smart.ready)throw new Error(smart.message);
-        if(rawValue.trim()!==smart.value.trim())throw new Error('智慧分批通知必須使用本次已輸出的模板資料，請重新整理後再試。');
-        return parseData(smart.value);
-      }
-      return parseData(rawValue);
-    }
+    if(shipmentType!=='AWD')return parseData(rawValue);
     let payload=null,batch=null;try{payload=JSON.parse(localStorage.getItem(AWD_INBOUND_KEY)||'null');batch=JSON.parse(localStorage.getItem('fba-workspace:batch-meta')||'null')}catch{}
     const sourceMatches=typeof payload?.sourceValue==='string'&&payload.sourceValue.trim()===String(rawValue||'').trim();
     const batchMatches=!payload?.batchId||!batch?.id||payload.batchId===batch.id;
@@ -286,14 +263,14 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
     const awdPalletReminder=shipmentType==='AWD'?'<p style="margin:0 0 14px;padding:12px 14px;border:1px solid #f0b429;background:#fff7e6;color:#8a4b08;"><strong>Important for AWD:</strong> Every pallet is packed with 24 cartons, and the maximum pallet height is 60 inches. Please ensure no pallet exceeds 60 inches.</p>':'';
     emailSubject=`[For ${shipmentType}] ${displayDate} Pickup – Shipment Details`;
     const palletSummary=showPallets?` / ${data.totalPallets} pallets`:'';emailHtml=`<div style="max-width:900px;margin:0 auto;padding:8px 12px;font-family:Aptos,Calibri,'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.7;color:#1f2937;text-align:left;">${awdPalletReminder}<p style="margin:0 0 14px;">Dear ${escapeHtml(recipient)},</p><p style="margin:0 0 14px;">Hope you’re doing well.</p><p style="margin:0 0 14px;">For this shipment, the cargo has been split into ${trucks} trucks (${data.rows.length} SKUs / ${data.totalCtn} cartons / ${data.totalQuantity} units${palletSummary}).</p><p style="margin:0 0 16px;"><strong>Pickup Date:</strong> ${fullDate}</p>${table}${signatureSpacer}</div>`;
-    const div=document.createElement('div');div.innerHTML=emailHtml;emailPlain=div.innerText||div.textContent||'';$('emailSubjectText').textContent=emailSubject;$('emailPreview').innerHTML=emailHtml;$('emailOutput').hidden=false;smartEmailVersion=shipmentType==='FBA'?(smartEmailState().version||''):'';setCopyState();$('emailMeta').textContent=`已產生信件：${data.rows.length} SKUs / ${data.totalCtn} cartons / ${data.totalQuantity} units${palletSummary} / ${trucks} trucks`;return true;
+    const div=document.createElement('div');div.innerHTML=emailHtml;emailPlain=div.innerText||div.textContent||'';$('emailSubjectText').textContent=emailSubject;$('emailPreview').innerHTML=emailHtml;$('emailOutput').hidden=false;setCopyState();$('emailMeta').textContent=`已產生信件：${data.rows.length} SKUs / ${data.totalCtn} cartons / ${data.totalQuantity} units${palletSummary} / ${trucks} trucks`;return true;
   } catch(error) { emailHtml='';emailPlain='';emailSubject='';$('emailOutput').hidden=true;$('emailPreview').innerHTML='';setCopyState();$('emailMeta').textContent=error.message;return false; }}
   async function copyText(value){
     try{await navigator.clipboard.writeText(value);return true}catch(error){const area=document.createElement('textarea');area.value=value;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();const copied=document.execCommand('copy');area.remove();return copied}
   }
-  async function copySubject(){if(!currentSmartEmail()||!emailSubject)return false;const copied=await copyText(emailSubject);if(copied){setCopyState('subject');$('emailMeta').textContent='Email 標題已複製。'}return copied}
+  async function copySubject(){if(!emailSubject)return false;const copied=await copyText(emailSubject);if(copied){setCopyState('subject');$('emailMeta').textContent='Email 標題已複製。'}return copied}
   async function copyBody(){
-    if(!currentSmartEmail()||!emailHtml)return false;try{if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([emailPlain],{type:'text/plain'}),'text/html':new Blob([emailHtml],{type:'text/html'})})]);else if(!await copyText(emailPlain))throw new Error('copy failed');setCopyState('body');$('emailMeta').textContent='Email 內容已複製，可直接貼到 Outlook。';return true}catch(error){$('emailMeta').textContent='瀏覽器未允許自動複製，請直接複製下方內容。';return false}
+    if(!emailHtml)return false;try{if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([emailPlain],{type:'text/plain'}),'text/html':new Blob([emailHtml],{type:'text/html'})})]);else if(!await copyText(emailPlain))throw new Error('copy failed');setCopyState('body');$('emailMeta').textContent='Email 內容已複製，可直接貼到 Outlook。';return true}catch(error){$('emailMeta').textContent='瀏覽器未允許自動複製，請直接複製下方內容。';return false}
   }
   async function copyCcRecipients(){
     const selected=[...document.querySelectorAll('[data-cc]:checked')].map(input=>input.dataset.cc);if(!selected.length){$('ccStatus').textContent='請至少選擇一位副本收件者。';return}
@@ -301,7 +278,6 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
   }
   async function buildAndCopy(shipmentType){if(buildEmail(shipmentType))await copySubject()}
   function syncFlashConfirmations(){
-    if(smartEmailState().smart)return;
     let flash=null,batch=null;try{flash=JSON.parse(localStorage.getItem('fba-workspace:flash-mode')||'null');batch=JSON.parse(localStorage.getItem('fba-workspace:batch-meta')||'null')}catch{}
     if(!flash||flash.batchId&&batch?.id&&flash.batchId!==batch.id)return;
     $('confirmPickup').checked=true;$('confirmTrucks').checked=true;updateConfirmationLabels();
@@ -318,13 +294,12 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
     syncCalendarFromValue();
     updateConfirmationLabels();
     syncFlashConfirmations();
-    if(!smartEmailState().smart&&$('emailData').value.trim()&&$('pickupDate').value&&$('truckCount').value&&$('confirmPickup').checked&&$('confirmTrucks').checked)buildEmail();
+    if($('emailData').value.trim()&&$('pickupDate').value&&$('truckCount').value&&$('confirmPickup').checked&&$('confirmTrucks').checked)buildEmail();
   });
-  window.addEventListener('fba-workspace-restored',()=>{if(smartEmailState().smart){$('confirmPickup').checked=false;$('confirmTrucks').checked=false;updateConfirmationLabels();clearEmailPreview();}});
   syncCalendarFromValue();updateConfirmationLabels();
 })();
 </script>
-<script src="shared-workspace.js?v=20261216smart1"></script>
+<script src="shared-workspace.js?v=20261216expiry"></script>
 <script src="catalog-alignment-status.js"></script>
 <script src="catalog-alignment-ui.js" data-catalog-alignment-site="fba" data-local-manifest="./catalog-alignment.json" data-peer-manifest="../Supply/catalog-alignment.json"></script>
 <script src="vendor/xlsx.full.min.js"></script>
