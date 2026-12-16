@@ -73,6 +73,22 @@
     return Number.isFinite(total) && total <= Number.MAX_SAFE_INTEGER ? total : null;
   }
 
+  // Reuse the per-SKU subtotal unless the audit explicitly excluded sales
+  // (for example merchant-fulfilled rows for this same SKU).
+  function unitsForRows(reference, sku, rows) {
+    const member = reference?.members.get(sku);
+    if (!member?.identityKnown || !rows.length) return null;
+    return rows.length === member.sales.length ? member.units : sumUnits(rows.map(row => row.units));
+  }
+
+  function salesForScope(reference, members, rowsBySku) {
+    if (!reference) return {units: null, subset: false};
+    const subset = reference.members.size !== members.length || members.some(({sku}) =>
+      reference.members.get(sku)?.sales.length !== rowsBySku.get(sku)?.length);
+    const units = subset ? sumUnits(members.map(member => member.units)) : reference.metric.units;
+    return {units, subset};
+  }
+
   function prepare({heliumRows, businessRows, periodDays = 30} = {}) {
     const helium = readRows(heliumRows, false);
     const business = readRows(businessRows, true);
@@ -137,7 +153,7 @@
         asin, units, dailyUnits: units !== null && days !== null ? units / days : null,
         periodDays: days, status: complete && days !== null ? 'valid' : 'partial', note: notes.join('；'),
       };
-      byAsin.set(asin, {metric, memberUnits: new Map(members.map(member => [member.sku, member.units]))});
+      byAsin.set(asin, {metric, members: new Map(members.map(member => [member.sku, member]))});
     }
 
     for (const sku of [...entities.keys()].sort()) {
@@ -165,5 +181,5 @@
     return prepare(input).bySku;
   }
 
-  return {calculate, prepare, canIdentifyGroups, isUS, quantity, sumUnits};
+  return {calculate, prepare, canIdentifyGroups, isUS, quantity, sumUnits, unitsForRows, salesForScope};
 });

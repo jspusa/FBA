@@ -30,13 +30,17 @@ test('uses trustworthy bounds, unrounded classification, and keeps inbound out o
   assert.equal(group([h('FIRST', 3650), h('SECOND', 3650)]).status, 'long');
 });
 
-test('keeps missing, duplicate and mixed-identity sales or inventory out of automatic decisions', () => {
-  for (const rows of [[b('FIRST', 100)], [b('FIRST', 100), b('SECOND', 50), b('SECOND', 50)], [b('FIRST', 100), b('SECOND', 50), b('FIRST', 4, 'B0TEST0002')], [b('FIRST', 100), b('SECOND', 50), b('UNCONFIRMED', 5)]]) {
+test('keeps missing and mixed-identity sales or inventory out of automatic decisions', () => {
+  for (const rows of [[b('FIRST', 100)], [b('FIRST', 100), b('SECOND', 50), b('FIRST', 4, 'B0TEST0002')], [b('FIRST', 100), b('SECOND', 50), b('UNCONFIRMED', 5)]]) {
     const r = group(undefined, rows);
     assert.equal(r.status, 'review');
     assert.equal(r.units, null);
     assert.equal(r.daysMin, null);
   }
+  const repeated = group(undefined, [b('FIRST', 100), b('SECOND', 50), b('SECOND', 50)]);
+  assert.equal(repeated.units, 200);
+  assert.equal(repeated.status, 'review');
+  assert.equal(repeated.daysMin, null);
   assert.equal(group([h('FIRST', 600, 0, 'POOL1'), h('SECOND', 600, 0, 'POOL2')]).status, 'review');
   assert.equal(group([h('FIRST', ''), h('SECOND', 10)]).sellableMin, null);
   assert.equal(group(undefined, [b('FIRST', 0), b('SECOND', 0)]).units, 0);
@@ -207,4 +211,45 @@ test('a foreign-only report retains the selected period without inventing US sal
   assert.equal(batch.periodDays, 14);
   assert.equal(batch.salesBySku.size, 0);
   assert.equal(batch.groups[0].daysMin, null);
+});
+
+test('report lines for one SKU use the same SKU subtotal and ASIN sales in both views', () => {
+  const {analyze} = require('../shared-asin-coverage.js');
+  const batch = analyze({
+    heliumRows: [heliumHeaders, h('FIRST', 120), h('SECOND', 120)],
+    businessRows: [businessHeaders, b('FIRST', 100), b('FIRST', 80), b('SECOND', 120)],
+  });
+  assert.equal(batch.salesBySku.get('FIRST').units, 300);
+  assert.equal(batch.groups[0].units, 300);
+  assert.deepEqual(batch.groups[0].members.map(m => m.units), [180, 120]);
+});
+
+test('an incomplete merchant offer cannot erase the totals of a confirmed FBA subset', () => {
+  const {analyze} = require('../shared-asin-coverage.js');
+  const batch = analyze({
+    heliumRows: [heliumHeaders, h('FIRST', 120), h('SECOND', 120), h('SELLER', 70, 0, '', 'US', 'MFN')],
+    businessRows: [businessHeaders, b('FIRST', 180), b('SECOND', 120)],
+    periodDays: 30,
+  });
+  assert.equal(batch.salesBySku.get('FIRST').units, null);
+  assert.equal(batch.salesBySku.get('SECOND').dailyUnits, null);
+  assert.equal(batch.groups[0].units, 300);
+  assert.equal(batch.groups[0].daysMin, 12);
+  assert.match(batch.groups[0].reason, /美國 FBA 銷量/);
+});
+
+test('mixed fulfillment on one SKU keeps merchant sales out of the FBA stock estimate', () => {
+  const {analyze} = require('../shared-asin-coverage.js');
+  const batch = analyze({
+    heliumRows: [heliumHeaders, h('FIRST', 120), h('SECOND', 120)],
+    businessRows: [[...businessHeaders, 'Fulfillment Channel'],
+      [...b('FIRST', 180), 'FBA'], [...b('FIRST', 60), 'MFN'], [...b('SECOND', 120), 'FBA']],
+    periodDays: 30,
+  });
+  assert.equal(batch.salesBySku.get('FIRST').units, 360);
+  assert.equal(batch.salesBySku.get('SECOND').dailyUnits, 12);
+  assert.deepEqual(batch.groups[0].members.map(m => m.units), [180, 120]);
+  assert.equal(batch.groups[0].units, 300);
+  assert.equal(batch.groups[0].daysMin, 12);
+  assert.match(batch.groups[0].reason, /美國 FBA 銷量/);
 });

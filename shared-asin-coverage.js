@@ -52,6 +52,7 @@
 
   function getGroup(asin, stockRows, salesRows, snapshotRows, options) {
     const {periodDays, snapshot, stockAsins, salesAsins, snapshotAsins, hasBusiness, reportSource} = options;
+    const reference = options.byAsin.get(asin);
     const stock = indexBy(stockRows, 'sku');
     const sales = indexBy(salesRows, 'sku');
     const confirmed = indexBy(snapshotRows, 'sku');
@@ -104,8 +105,8 @@
         if (report.some(r => r.fulfillment !== undefined && !FBA.has(normalized(r.fulfillment)))) {
           blockers.add(sku + ' 的報表銷量所屬子 ASIN 或配送方式待核。');
         }
-        if (report.length > 1) blockers.add(sku + ' 的 Business Report 有重複銷量列。');
-        units = report.length === 1 ? report[0].units : null;
+        units = asinSales.unitsForRows(reference, sku, report);
+        if (report.length > 1) stockIssues.add(sku + ' 的報表有多列，銷量已合計，供貨天數待核對。');
         sellable = eligible.map(r => quantity(r.sellable));
         inbound = eligible.map(r => quantity(r.inbound));
         if (!eligible.length || eligible.some(r => !text(r.fnsku))) completeFNSKU = false;
@@ -132,19 +133,14 @@
     if (inboundMin === null || inboundMin !== inboundMax) notes.add('入庫量有差異或缺漏，分配前須核對。');
     // Reuse the report total. Only a separate snapshot or a narrower US FBA
     // cohort needs a different subtotal, never a sum of the repeated SKU cells.
-    const reference = options.byAsin.get(asin);
     let units = null;
     if (hasSnapshot) {
       if (!blockers.size && !stockIssues.size) units = sumUnits(members.map(m => m.units));
     } else if (hasBusiness && !blockers.size) {
-      if (!reference || reference.metric.units === null) {
-        blockers.add('子 ASIN 身分或報表銷量不完整，須核對。');
-      } else if (reference.memberUnits.size === members.length && members.every(m => reference.memberUnits.get(m.sku) === m.units)) {
-        units = reference.metric.units;
-      } else {
-        units = sumUnits(members.map(m => m.units));
-        notes.add('複核僅計入本組美國 FBA 銷量，範圍與主表的同 ASIN 合計不同。');
-      }
+      const scope = asinSales.salesForScope(reference, members, sales);
+      units = scope.units;
+      if (units === null) blockers.add('子 ASIN 身分或報表銷量不完整，須核對。');
+      if (scope.subset) notes.add('複核僅計入本組美國 FBA 銷量，範圍與主表的同 ASIN 合計不同。');
     }
     let daysMin = null, daysMax = null, status = 'review';
     if (!hasSnapshot && !hasBusiness) notes.add('請匯入美國站 Business Report 以核對同一子 ASIN 的總銷量。');
