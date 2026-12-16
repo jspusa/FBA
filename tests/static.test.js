@@ -173,11 +173,14 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
     vm.runInContext(extractFunction(source, name), app);
   }
   app.renderPreview();
-  const headerAction = () => get('preview').innerHTML.match(/<th class="review-confirm-column"[^>]*>已複查\s*<button id="toggleAllExpiry"[^>]*>([^<]+)<\/button><\/th>/)?.[1];
+  const selection = () => get('preview').innerHTML.match(/<button id="toggleAllExpiry"[^>]*aria-pressed="([^"]+)"/)?.[1];
+  const headerAction = () => get('preview').innerHTML.match(/<th class="review-confirm-column"[^>]*><div class="review-heading">已複查\s*<button id="toggleAllExpiry"[^>]*>([^<]+)<\/button><\/div><\/th>/)?.[1];
   assert.equal(headerAction(), '全選');
+  assert.equal(selection(), 'mixed');
   app.toggleAllExpiryReviews();
   assert.deepEqual(saved, { a:true, b:true });
   assert.equal(headerAction(), '取消全選');
+  assert.equal(selection(), 'true');
   assert.equal(get('exportBtn').disabled, true, 'quantity discrepancy still pending');
   ready = true;
   rows[0].packagingAssignment.reviewRequired = true;
@@ -189,6 +192,7 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
   app.toggleAllExpiryReviews();
   assert.deepEqual(saved, {});
   assert.equal(headerAction(), '全選');
+  assert.equal(selection(), 'false');
   assert.equal(get('exportBtn').disabled, true);
   app.toggleReview('b', true);
   assert.match(get('reviewProgress').textContent, /1 \/ 2/);
