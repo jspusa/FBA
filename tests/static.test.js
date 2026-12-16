@@ -38,7 +38,7 @@ test('all workflow pages load shared workspace behavior', () => {
   }
 });
 
-test('all pages keep the original tools and offer a separate smart view next to restock', () => {
+test('all six pages link to the tools tab immediately after shipping notification', () => {
   const files = [...htmlFiles, 'replenishment-tools.html'];
   const labels = ['補貨整合', '入庫計畫', '棧板擷取', 'FBA 整理', '出貨通知', '補貨工具'];
   for (const file of files) {
@@ -49,10 +49,7 @@ test('all pages keep the original tools and offer a separate smart view next to 
       label, path: (attrs.match(/\bhref="([^"]+)"/)?.[1] || '').split('?')[0],
       active: /\baria-current="page"/.test(attrs),
     }));
-    const expected=labels.map((label, i) => ({label, path: files[i], active: files[i] === file}));
-    expected.splice(1,0,{label:'智慧區',path:'index.html',active:false});
-    assert.match(nav, /href="index\.html\?view=smart">智慧區<\/a>/, file);
-    assert.deepEqual(tabs, expected, file);
+    assert.deepEqual(tabs, labels.map((label, i) => ({ label, path: files[i], active: files[i] === file })), file);
   }
 });
 
@@ -145,6 +142,87 @@ test('restock table exposes a yellow one-decimal AWD pallet audit', () => {
   assert.match(source, /\.awd-pallet-column[^}]*background:#fef3c7!important/);
   assert.match(source, /AWD_HEADER_STYLE[^\n]*FDE68A/);
   assert.match(source, /AWD_CELL_STYLE[^\n]*FEF3C7/);
+});
+
+test('ordinary inbound users can toggle all current expiry rows without approving packaging or quantities', () => {
+  const source = read('inbound-plan.html');
+  assert.match(source, /id="toggleAllExpiry"[^>]*>全選效期</);
+  assert.match(source, /getElementById\('toggleAllExpiry'\)\.addEventListener\('click',toggleAllExpiryReviews\)/);
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, { classList: { toggle() {}, remove() {} } });
+    return elements.get(id);
+  };
+  const rows = ['a', 'b'].map(rowKey => ({
+    rowKey, packagingAssignment: { reviewRequired:false }, manualQuantity:null, quantity:12, units:6, boxes:2,
+  }));
+  let ready = false, valid = true, saved;
+  const app = vm.createContext({
+    document:{ getElementById:get }, REVIEWED:{ a:true, removed:true },
+    rowsData() { if (!valid) throw Error('效期無效'); return rows; },
+    localStorage:{
+      setItem(key, value) { assert.equal(key, 'fba-workspace:inbound-reviewed'); saved = JSON.parse(value); },
+      removeItem() {},
+    },
+    AWD_INBOUND_KEY:'awd', hasAwdPalletHeader:()=>false, buildAwdPalletPlan:()=>({ready:true}),
+    syncAwdInboundPayload() {}, syncAmazonReviewVisibility() {}, renderCatalogMissing() {},
+    renderQuantityAudit:()=>({ allQtyOk:ready, mismatches:ready?[]:[{}] }),
+    fmtExpiry:()=>'', merchantSkuHtml:()=>'', packagingAssignmentHtml:()=>'', formatCount:String, formatUnitEstimate:String,
+  });
+  for (const name of ['saveReviewed','toggleReview','toggleAllExpiryReviews','renderPreview']) {
+    vm.runInContext(extractFunction(source, name), app);
+  }
+  app.renderPreview();
+  assert.equal(get('toggleAllExpiry').hidden, false);
+  assert.equal(get('toggleAllExpiry').textContent, '全選效期');
+  app.toggleAllExpiryReviews();
+  assert.deepEqual(saved, { a:true, b:true });
+  assert.equal(get('toggleAllExpiry').textContent, '取消全選');
+  assert.equal(get('exportBtn').disabled, true, 'quantity discrepancy still pending');
+  ready = true;
+  rows[0].packagingAssignment.reviewRequired = true;
+  app.renderPreview();
+  assert.equal(get('exportBtn').disabled, true, 'historical packaging still pending');
+  rows[0].packagingAssignment.reviewRequired = false;
+  app.renderPreview();
+  assert.equal(get('exportBtn').disabled, false);
+  app.toggleAllExpiryReviews();
+  assert.deepEqual(saved, {});
+  assert.equal(get('exportBtn').disabled, true);
+  app.toggleReview('b', true);
+  assert.match(get('reviewProgress').textContent, /1 \/ 2/);
+  app.toggleAllExpiryReviews();
+  assert.deepEqual(saved, { a:true, b:true });
+  valid = false;
+  app.renderPreview();
+  assert.equal(get('toggleAllExpiry').hidden, true);
+  assert.equal(get('exportBtn').disabled, true);
+});
+
+test('a previously exported notification survives retirement only for the exact verified draft', () => {
+  const prior = { batchId:'current', planId:'p', part:1, parts:2, token:'token', status:'exported',
+    revision:2, updatedAt:123, sourceValue:'original 800', signature:'checked' };
+  const output = { ...prior, value:'verified 900' };
+  const receipt = { batchId:'current', planId:'p', part:1, parts:2, updatedAt:123 };
+  const saved = { 'fba-workspace:smart-context:v1':prior, 'fba-workspace:smart-notification:v1':output,
+    'fba-workspace:smart-export:v1:p:1':receipt };
+  const forEmail = loadInlineFunction('shared-workspace.js', 'priorExportForEmail', {
+    batchMeta:{ id:'current' }, readJson:key=>saved[key],
+  });
+  const draft = { batchId:'current', value:'original 800' };
+  assert.equal(forEmail(draft).value, 'verified 900');
+  assert.equal(draft.value, 'original 800');
+  assert.equal(forEmail({ ...draft, value:'edited' }).value, 'edited');
+  assert.equal(forEmail({ ...draft, batchId:'older' }).value, draft.value);
+  for (const [record, key, change] of [[prior,'status','pending'], [receipt,'part',2], [output,'revision',1],
+    [output,'token','stale'], [output,'signature','changed'], [output,'sourceValue','different']]) {
+    const original = record[key];
+    record[key] = change;
+    assert.equal(forEmail(draft), draft);
+    record[key] = original;
+  }
+  delete saved['fba-workspace:smart-export:v1:p:1'];
+  assert.equal(forEmail(draft), draft);
 });
 
 test('inbound plan switches downloads from the pasted AWD pallet header', () => {

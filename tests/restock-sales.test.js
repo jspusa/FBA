@@ -14,8 +14,7 @@ function loadRestock(extra = {}) {
   assert.ok(beforeBindings.length > 1000);
   const exposed = ['state','parseBusinessReport','parseHelium','processInventory','businessMetric',
     'businessCoverage','businessCoverageText','salesCoverageNote','inboundMonthFormula',
-    'createSheet','createExcelJsWorkbook','isHiddenOutputHeader','isHiddenOutputColumn','quickRestockRows','shouldHideSupplyRow','displayValue','addSharedCoverage','addAsinSales',
-    'smartInputs','preflightChecks','validateInventoryFile','issueConfirmations','issueChoices'];
+    'createSheet','createExcelJsWorkbook','isHiddenOutputHeader','isHiddenOutputColumn','quickRestockRows','shouldHideSupplyRow','displayValue','addSharedCoverage','addAsinSales'];
   const context = vm.createContext({window:{FBACore}, XLSX, console, ...extra});
   vm.runInContext(beforeBindings.replace('(function(){', 'globalThis.restock=(function(){') +
     `return {${exposed.join(',')}};})();`, context);
@@ -423,46 +422,4 @@ test('audit membership leaves SKU plans, literal month calculations and quick re
     const detail=previouslyPlanned['共用庫存複核'];
     assert.ok(detail.rows[0][detail.headers.indexOf('核對說明')].includes(`已排入庫 B × ${enteredBoxes} 箱`));
   }
-});
-
-async function smartFixture(count, amend = () => {}) {
-  const api = loadRestock({
-    window: {FBACore, FBASharedAsin:require('../shared-asin-coverage.js')},
-    document: {getElementById: () => ({value: '30'})},
-  });
-  const stock = [[...heliumHeaders, 'ASIN', 'Marketplace', 'Fulfillment Type']];
-  const inventory = [[], ['SKU','總箱數','EXPIRE','QTY','箱入數']];
-  for(let i=0; i<count; i++){
-    const sku='TEST-'+i;
-    stock.push([sku,20+i,240,120,0,i<2?'B0TEST0001':'X'+String(i).padStart(9,'0'),'US','FBA']);
-    inventory.push([sku,10,'12/31/2099',10,12]);
-  }
-  amend(inventory);
-  const book=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(inventory),'合成測試');
-  const bytes=XLSX.write(book,{type:'array',bookType:'xlsx'});
-  const checked=await api.validateInventoryFile({name:'inventory.xlsx',lastModified:Date.now(),arrayBuffer:async()=>bytes});
-  Object.assign(api.preflightChecks.helium,{status:'valid',rows:stock});
-  Object.assign(api.preflightChecks.inventory,{status:'valid',...checked});
-  return api;
-}
-
-test('smart batches include the remaining SKUs and leave the ordinary quick selection at 25',async()=>{
-  const api=await smartFixture(28);
-  const planner=require('../smart-plan.js');
-  const inputs=api.smartInputs(), plan=planner.create(inputs);
-  assert.deepEqual(planner.split(plan.rows).map(part=>part.length),[25,3]);
-  assert.deepEqual(plan.groups[0].skus,['TEST-0','TEST-1']);
-  assert.equal(plan.rows[0].dailyUnits,null);
-  assert.equal(api.state.sheets,null);
-  api.state.sheets=inputs.sheets;
-  assert.equal(api.quickRestockRows().length,25);
-  assert.equal(api.quickRestockRows()[24].sku,'TEST-24');
-});
-
-test('smart handoff never rounds a fractional warehouse carton into a shippable box',async()=>{
-  const api=await smartFixture(2,rows=>{rows[2][1]=rows[2][3]=4.6;});
-  const result=require('../smart-plan.js').create(api.smartInputs());
-  assert.deepEqual(result.rows.map(row=>row.sku),['TEST-1']);
-  assert.ok(result.issues.some(issue=>issue.sku==='TEST-0'&&issue.detail.includes('整數')));
 });
