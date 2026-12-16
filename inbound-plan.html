@@ -56,8 +56,8 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
 .tool-table-wrap,.preview{border-radius:16px}.confirm-panel{margin-top:14px;padding:14px 16px;border-radius:16px;background:#f5faff;border:1px solid #d6eaff}.confirm-check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;font-size:13px;line-height:1.45}.confirm-check+.confirm-check{margin-top:10px}.confirm-check input{margin-top:2px;min-width:auto}.field-help{display:block;margin-top:5px;color:var(--muted);font-size:11px}
 @media(max-width:860px){.header-inner{padding:12px 18px;align-items:flex-start;flex-direction:column}.top-tabs{width:100%}main{padding:38px 16px 56px!important}.brand-copy span{display:none}.tool-grid-3{grid-template-columns:1fr!important}}
 
-</style><link rel="stylesheet" href="workspace-shell.css" /><link rel="stylesheet" href="catalog-alignment-status.css" /><link rel="stylesheet" href="product-update-entry.css" /><script src="product-catalog.js"></script><script src="shared-product-catalog.js"></script><script src="catalog-update-baseline.js"></script><script src="packaging-assignment.js"></script><script src="inbound-row-identity.js"></script></head>
-<body><header class="app-header"><div class="header-inner"><div class="brand"><div class="brand-mark">J</div><div class="brand-copy"><strong>補貨工作台</strong><span>Jasper Pet Care Products, Inc.</span></div></div><nav class="top-tabs" aria-label="功能選單"><a class="top-tab" href="index.html">補貨整合</a><a class="top-tab active" href="inbound-plan.html" aria-current="page">入庫計畫</a><a class="top-tab" href="shipment.html">棧板擷取</a><a class="top-tab" href="sorter.html">FBA 整理</a><a class="top-tab" href="email.html?v=154">出貨通知</a><a class="top-tab" href="replenishment-tools.html">補貨工具</a></nav><button id="clearWorkspaceBtn" class="clear-workspace" type="button">開始新批次</button></div></header>
+</style><link rel="stylesheet" href="workspace-shell.css" /><link rel="stylesheet" href="catalog-alignment-status.css" /><link rel="stylesheet" href="product-update-entry.css" /><script src="product-catalog.js"></script><script src="shared-product-catalog.js"></script><script src="catalog-update-baseline.js"></script><script src="packaging-assignment.js"></script><script src="inbound-row-identity.js"></script><script src="smart-handoff.js?v=20261216a"></script></head>
+<body><header class="app-header"><div class="header-inner"><div class="brand"><div class="brand-mark">J</div><div class="brand-copy"><strong>補貨工作台</strong><span>Jasper Pet Care Products, Inc.</span></div></div><nav class="top-tabs" aria-label="功能選單"><a class="top-tab" href="index.html">補貨整合</a><a class="top-tab" href="index.html?view=smart">智慧區</a><a class="top-tab active" href="inbound-plan.html" aria-current="page">入庫計畫</a><a class="top-tab" href="shipment.html">棧板擷取</a><a class="top-tab" href="sorter.html">FBA 整理</a><a class="top-tab" href="email.html?v=154">出貨通知</a><a class="top-tab" href="replenishment-tools.html">補貨工具</a></nav><button id="clearWorkspaceBtn" class="clear-workspace" type="button">開始新批次</button></div></header>
 <main><section class="page-hero"><h1>入庫計畫模板</h1><p>貼上入庫資料，逐筆核對 Quantity 與效期後輸出 Amazon Excel。</p></section>
 <div class="page-tools"><button class="btn advanced-toggle" id="btnAdvancedToggle" type="button" onclick="toggleExtraDrawer()">顯示進階功能</button></div>
 <section id="extraDrawer" class="advanced-panel" aria-hidden="true" hidden>
@@ -107,6 +107,7 @@ textarea,input,select{border:1px solid rgba(0,0,0,.13)!important;border-radius:1
   </div>
 </section>
 <div class="card">
+<section id="smartHandoffPanel" class="note" hidden aria-live="polite"></section>
 <h2>Amazon 入庫 Excel 自動產生器</h2>
 <p>貼上一般四欄資料時輸出 FBA；資料表包含「AWD板數」欄時則切換為 AWD。AWD 固定 24 箱一板，箱數必須已在補貨整合表格確認為整數板。</p>
 <textarea id="pasteInput" spellcheck="false" placeholder="SKU&#9;入庫計畫&#9;入庫包數&#9;EXPIRE&#10;ATS01&#9;94&#9;8460&#9;9/27"></textarea>
@@ -149,6 +150,102 @@ function ensurePackagingBatchId(){
  localStorage.setItem('fba-workspace:batch-meta',JSON.stringify({id,createdAt:Date.now(),updatedAt:Date.now()}));return id;
 }
 const PACKAGING_BATCH_ID=ensurePackagingBatchId();
+const SMART_ROUTE=new URLSearchParams(window.location.search).get('smart')==='1';
+const SMART_CONTROLLER=window.FBASmartHandoff.createController(localStorage,sessionStorage,()=>{
+ try{return JSON.parse(localStorage.getItem('fba-workspace:batch-meta')||'null')?.id||''}catch{return ''}
+});
+let SMART_INITIALIZED=false,SMART_MODE=SMART_ROUTE||Boolean(SMART_CONTROLLER.stored()),SMART_VIEW_CONTEXT=null;
+let SMART_PENDING=SMART_MODE;
+document.getElementById('pasteInput').readOnly=SMART_MODE;
+function smartSignature(rows){
+ return JSON.stringify(rows.map(row=>[row.sku,row.boxes,row.quantity,fmtExpiry(row.expiry),row.units,
+  row.length,row.width,row.height,row.weight,row.selectedMode,Boolean(REVIEWED[row.rowKey]),
+  Boolean(row.packagingAssignment.reviewRequired),row.packagingAssignment.packagingVersion]));
+}
+function smartRowsReady(rows){
+ return !SMART_PENDING&&!hasAwdPalletHeader()&&rows.every(row=>REVIEWED[row.rowKey]
+  &&!row.packagingAssignment.reviewRequired&&!(row.manualQuantity!==null&&!row.quantityMatches&&!row.selectedMode));
+}
+function observeSmartPreview(rows,ready){
+ if(!SMART_MODE||!SMART_INITIALIZED)return;
+ const current=SMART_CONTROLLER.current();
+ if(!current){SMART_PENDING=true;showSmartHandoff('另一個分頁已更新智慧分批，這個分頁不會改動最新輸出。請重新整理後再核對。');return;}
+ SMART_CONTROLLER.observe(document.getElementById('pasteInput').value,rows?smartSignature(rows):'',Boolean(ready));
+ SMART_VIEW_CONTEXT=SMART_CONTROLLER.current();
+ if(window.FBASmartHandoff.clean(document.getElementById('pasteInput').value)!==current.value){
+  SMART_PENDING=true;showSmartHandoff('智慧清單已被修改，不能記為原分批完成。請切換一般入庫，或返回智慧區重新規劃。');
+ }
+}
+function switchToOrdinaryInbound(){
+ const expected=SMART_CONTROLLER.current()||SMART_VIEW_CONTEXT;
+ if(!SMART_CONTROLLER.leave(expected)){showSmartHandoff('另一個分頁已有較新的智慧資料，未離開智慧模式；請重新整理後再切換。');return;}
+ sessionStorage.removeItem(window.FBASmartHandoff.keys.incoming);
+ localStorage.removeItem('fba-workspace:flash-restock');localStorage.removeItem('fba-workspace:flash-mode');
+ SMART_MODE=false;SMART_PENDING=false;SMART_INITIALIZED=true;SMART_VIEW_CONTEXT=null;
+ document.getElementById('pasteInput').readOnly=false;
+ window.history.replaceState(null,'','inbound-plan.html');renderPreview();
+ showSmartHandoff('已切換一般入庫，可修改清單或貼上 AWD 資料。之後的模板不會記入原智慧分批；先前已輸出的分批進度仍保留。');
+}
+function showSmartHandoff(message,confirmAction){
+ const panel=document.getElementById('smartHandoffPanel');panel.hidden=false;panel.replaceChildren();
+ const text=document.createElement('p');text.textContent=message;panel.appendChild(text);
+ if(confirmAction){
+  const accept=document.createElement('button');accept.type='button';accept.className='primary';accept.textContent='取代目前未完成的入庫資料';accept.addEventListener('click',confirmAction);panel.appendChild(accept);
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='保留目前資料';cancel.addEventListener('click',()=>{
+   sessionStorage.removeItem(window.FBASmartHandoff.keys.incoming);
+   showSmartHandoff('已保留目前資料，沒有帶入新的智慧分批。');
+   const resume=document.createElement('a');resume.href='inbound-plan.html';resume.textContent='繼續原入庫計畫';panel.appendChild(resume);
+  });panel.appendChild(cancel);
+ }
+ if(SMART_MODE){const ordinary=document.createElement('button');ordinary.type='button';ordinary.className='secondary';ordinary.textContent='切換一般入庫（可修改清單／AWD）';ordinary.addEventListener('click',switchToOrdinaryInbound);panel.appendChild(ordinary);}
+ const back=document.createElement('a');back.href='index.html?view=smart';back.textContent='返回智慧區';back.style.marginLeft='12px';panel.appendChild(back);
+}
+function initializeSmartInbound(){
+ const input=document.getElementById('pasteInput'),stored=SMART_CONTROLLER.stored();
+ SMART_VIEW_CONTEXT=stored;
+ const flash=window.FBASmartHandoff.read(localStorage,'fba-workspace:flash-restock');
+ const requestedFlash=new URLSearchParams(window.location.search).get('flash')==='1';
+ const freshFlash=requestedFlash&&flash?.autoDownload&&flash.batchId===PACKAGING_BATCH_ID
+  &&Number.isFinite(flash.updatedAt)&&(!stored||flash.updatedAt>stored.updatedAt);
+ if(!SMART_ROUTE&&(freshFlash||!stored)){
+  if(freshFlash)SMART_CONTROLLER.leave(stored);
+  SMART_MODE=false;SMART_PENDING=false;SMART_INITIALIZED=true;input.readOnly=false;
+  consumeFlashRestock();return;
+ }
+ SMART_MODE=true;SMART_PENDING=true;input.readOnly=true;
+ if(SMART_ROUTE){localStorage.removeItem('fba-workspace:flash-restock');localStorage.removeItem('fba-workspace:flash-mode');}
+ try{
+  const payload=SMART_ROUTE?SMART_CONTROLLER.pending():null;
+  const apply=()=>{
+   const latest=SMART_CONTROLLER.pending();
+   if(!latest||latest.planId!==payload.planId||latest.part!==payload.part||latest.value!==payload.value)throw new Error('待帶入的智慧分批已變更，請返回智慧區重新選擇。');
+   const {context,resumed}=SMART_CONTROLLER.begin(latest,SMART_VIEW_CONTEXT);
+   if(!resumed){REVIEWED={};QUANTITY_SELECTION={};saveReviewed();localStorage.setItem(QUANTITY_CHOICE_KEY,'{}');}
+   SMART_PENDING=false;SMART_INITIALIZED=true;SMART_VIEW_CONTEXT=context;
+   input.value=context.sourceValue;input.readOnly=true;
+   document.getElementById('amazonPageText').value='';
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+   document.getElementById('amazonPageText').dispatchEvent(new Event('input',{bubbles:true}));
+   showSmartHandoff(`智慧分批：第 ${context.part}／${context.parts} 批。清單已鎖定，仍可改選包數及核對效期，再自行下載 FBA 檔案。`);
+  };
+  if(payload){
+   if(SMART_CONTROLLER.needsConfirmation(input.value,payload)){
+    showSmartHandoff(`智慧第 ${payload.part}／${payload.parts} 批尚未帶入。目前有不同且未完成的入庫資料，取代前請確認。`,()=>{try{apply()}catch(error){showSmartHandoff(error.message)}});
+   }else apply();
+  }else{
+   const current=SMART_CONTROLLER.resume(input.value);
+   if(!current){
+    if(stored)throw new Error('目前畫面與已保存的智慧清單不同，未改動最後的智慧輸出。請返回智慧區，或明確切換一般入庫後再修改。');
+    throw new Error('沒有可接續的智慧分批，請返回智慧區重新帶入。');
+   }
+   SMART_PENDING=false;SMART_VIEW_CONTEXT=current;
+   // Rendering a restored view is read-only. Only a subsequent user change may
+   // invalidate the verified output; an older tab must never erase newer work.
+   SMART_INITIALIZED=false;renderPreview();SMART_INITIALIZED=true;
+   showSmartHandoff(`智慧分批：第 ${current.part}／${current.parts} 批。已保留最後核對結果；清單鎖定，改選包數或取消複查後需重新下載。`);
+  }
+ }catch(error){showSmartHandoff(error.message)}
+}
 const PACKAGING_ASSIGNMENTS=PACKAGING_ASSIGNMENT_API.createLedger(localStorage,{batchId:PACKAGING_BATCH_ID});
 const INBOUND_ROW_IDENTITIES=window.FBAInboundRowIdentity.createStore(localStorage,{batchId:PACKAGING_BATCH_ID});
 let PACKAGING_LEGACY_IMPORT_PENDING=false;
@@ -540,12 +637,12 @@ function renderPreview(){
    h+=`<tr class="${checked?'reviewed-row':''}"><td>${merchantSkuHtml(r)}</td><td>${packagingAssignmentHtml(r.packagingAssignment)}</td><td>${formulaQty}</td><td>${manual}</td><td class="review-cell"><div class="review-pair"><span class="raw-expiry">${r.expiryText}</span><span class="converted-expiry">${fmtExpiry(r.expiry)}</span></div></td><td class="review-confirm-column"><button type="button" class="review-toggle ${checked?'confirmed':''}" data-review-key="${encoded}" aria-pressed="${checked}">${checked?'✓ 已確認':'確認效期'}</button></td><td>${units}</td><td>${r.boxes}</td><td>${r.length}</td><td>${r.width}</td><td>${r.height}</td><td>${r.weight}</td></tr>`;
   });
   const preview=document.getElementById('preview');preview.innerHTML=h+'</tbody></table>';const done=rows.filter(r=>REVIEWED[r.rowKey]).length;const allDone=done===rows.length;const packagingPending=rows.filter(r=>r.packagingAssignment.reviewRequired).length;preview.classList.toggle('review-all-complete',allDone);const qtyAudit=renderQuantityAudit(rows);
-  const baseReady=allDone&&qtyAudit.allQtyOk&&packagingPending===0;progress.className='review-progress'+(baseReady?' done':'');progress.textContent=`效期複查：${done} / ${rows.length} 筆${allDone?'，已全部完成。':'，請逐筆左右核對後勾選。'}${packagingPending?` 還有 ${packagingPending} 筆歷史包裝待複查。`:''}`;btn.disabled=!baseReady||isAwdMode;awdBtn.disabled=!baseReady||!isAwdMode||!awdPlan.ready;syncAwdInboundPayload(awdPlan,baseReady&&isAwdMode);
+  const baseReady=allDone&&qtyAudit.allQtyOk&&packagingPending===0;progress.className='review-progress'+(baseReady?' done':'');progress.textContent=`效期複查：${done} / ${rows.length} 筆${allDone?'，已全部完成。':'，請逐筆左右核對後勾選。'}${packagingPending?` 還有 ${packagingPending} 筆歷史包裝待複查。`:''}`;btn.disabled=!baseReady||isAwdMode;awdBtn.disabled=!baseReady||!isAwdMode||!awdPlan.ready;syncAwdInboundPayload(awdPlan,baseReady&&isAwdMode);observeSmartPreview(rows,baseReady&&!isAwdMode);if(SMART_PENDING){btn.disabled=true;awdBtn.disabled=true;}
   const unresolved=qtyAudit.mismatches.filter(r=>!r.selectedMode).length;
   const awdPending=isAwdMode?awdPlan.unresolved.length:0;status.className=qtyAudit.allQtyOk&&!packagingPending&&!awdPending?'ok':'err';status.textContent=`已辨識 ${rows.length} 筆資料。${packagingPending?`${packagingPending} 筆歷史包裝需先複查。`:unresolved?`${unresolved} 筆 Quantity 差異尚未選擇採用方式。`:qtyAudit.checked?'Quantity 已完成核對。':'未提供人工入庫包數。'}${awdPending?` AWD 有 ${awdPending} 筆不是 24 箱的整數板，請回補貨整合調整。`:''}`;
   readiness.innerHTML=isAwdMode?(awdPending?`<span class="awd-pending-note">AWD：${awdPending} 筆不是整數板</span>`:`<span class="awd-ready-note">AWD：${formatCount(awdPlan.totalPallets)} 板，24 箱／板</span>`):'<span class="awd-ready-note">FBA 模式：資料未包含 AWD板數欄</span>';
   syncAmazonReviewVisibility(!btn.disabled||!awdBtn.disabled);
- }catch(e){const preview=document.getElementById('preview');preview.innerHTML='';preview.classList.remove('review-all-complete');progress.textContent='';audit.className='quantity-audit warn';audit.textContent='';audit.hidden=true;btn.disabled=true;awdBtn.disabled=true;localStorage.removeItem(AWD_INBOUND_KEY);readiness.textContent='完成效期複查後即可下載；AWD 需在貼上的資料中包含 AWD板數欄。';syncAmazonReviewVisibility(false);status.className='err';status.textContent=e.message;if(!String(e.message).includes('產品資料庫'))renderCatalogMissing([]);}
+ }catch(e){observeSmartPreview(null,false);const preview=document.getElementById('preview');preview.innerHTML='';preview.classList.remove('review-all-complete');progress.textContent='';audit.className='quantity-audit warn';audit.textContent='';audit.hidden=true;btn.disabled=true;awdBtn.disabled=true;localStorage.removeItem(AWD_INBOUND_KEY);readiness.textContent='完成效期複查後即可下載；AWD 需在貼上的資料中包含 AWD板數欄。';syncAmazonReviewVisibility(false);status.className='err';status.textContent=e.message;if(!String(e.message).includes('產品資料庫'))renderCatalogMissing([]);}
 }
 function selectAllReviewed(){try{rowsData().forEach(row=>{REVIEWED[row.rowKey]=true});saveReviewed();renderPreview()}catch(error){const status=document.getElementById('status');status.className='err';status.textContent=error.message}}
 function reviewPackagingAssignment(rowKey){try{PACKAGING_ASSIGNMENTS.review(rowKey);renderPreview()}catch(error){const status=document.getElementById('status');status.className='err';status.textContent=error.message}}
@@ -583,7 +680,7 @@ async function exportExcel(){
  const status=document.getElementById('status'); try{
   if(typeof ExcelJS==='undefined') throw new Error('Excel 元件尚未載入，請確認目前有網路連線後重新整理。');
   if(hasAwdPalletHeader())throw new Error('目前資料包含 AWD板數欄，請改用「下載AWD檔案」。');
-  const rows=rowsData(); if(rows.some(r=>r.packagingAssignment.reviewRequired)) throw new Error('請先完成所有歷史包裝複查，再輸出 Excel。'); if(rows.some(r=>!REVIEWED[r.rowKey])) throw new Error('請先完成所有效期複查並勾選確認，再輸出 Excel。'); const unresolved=rows.filter(r=>r.manualQuantity!==null&&!r.quantityMatches&&!r.selectedMode); if(unresolved.length) throw new Error(`仍有 ${unresolved.length} 筆 Quantity 差異尚未選擇採用方式。`); const wb=new ExcelJS.Workbook(); await wb.xlsx.load(b64ToArrayBuffer(TEMPLATE_B64)); const ws=wb.getWorksheet('Create workflow – template')||wb.worksheets[0];
+  const rows=rowsData(); if(rows.some(r=>r.packagingAssignment.reviewRequired)) throw new Error('請先完成所有歷史包裝複查，再輸出 Excel。'); if(rows.some(r=>!REVIEWED[r.rowKey])) throw new Error('請先完成所有效期複查並勾選確認，再輸出 Excel。'); const unresolved=rows.filter(r=>r.manualQuantity!==null&&!r.quantityMatches&&!r.selectedMode); if(unresolved.length) throw new Error(`仍有 ${unresolved.length} 筆 Quantity 差異尚未選擇採用方式。`); const smartTicket=SMART_MODE?SMART_CONTROLLER.capture(document.getElementById('pasteInput').value,smartSignature(rows),smartRowsReady(rows)):null; const wb=new ExcelJS.Workbook(); await wb.xlsx.load(b64ToArrayBuffer(TEMPLATE_B64)); const ws=wb.getWorksheet('Create workflow – template')||wb.worksheets[0];
   ws.getCell('A1').value='Default prep owner'; ws.getCell('B1').value='Seller'; ws.getCell('A2').value='Default labeling owner'; ws.getCell('B2').value='Seller';
   // Clear old data while preserving the template row style.
   for(let r=4;r<=Math.max(ws.rowCount,4+rows.length+5);r++) for(let c=1;c<=9;c++) ws.getCell(r,c).value=null;
@@ -601,7 +698,8 @@ async function exportExcel(){
     cell.style={...JSON.parse(JSON.stringify(cell.style||{})),numFmt:formats[c-1]};
    }
   });
-  const buf=await wb.xlsx.writeBuffer(); const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`Amazon入庫模板_${new Date().toISOString().slice(0,10)}.xlsx`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  const buf=await wb.xlsx.writeBuffer(); if(smartTicket){const currentRows=rowsData();SMART_CONTROLLER.assertUnchanged(smartTicket,document.getElementById('pasteInput').value,smartSignature(currentRows),smartRowsReady(currentRows));} const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`Amazon入庫模板_${new Date().toISOString().slice(0,10)}.xlsx`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  if(smartTicket){SMART_CONTROLLER.complete(smartTicket,rows.map(row=>({sku:row.sku,ctn:row.boxes,quantity:row.quantity,expire:fmtExpiry(row.expiry)})),document.getElementById('pasteInput').value,smartSignature(rowsData()),smartRowsReady(rowsData()));showSmartHandoff(`智慧第 ${smartTicket.part}／${smartTicket.parts} 批已輸出 FBA 模板，出貨通知會使用相同包數。`);}
   status.className='ok'; status.textContent=`已產生 ${rows.length} 筆資料的 Excel。`;
   return true;
  }catch(e){status.className='err';status.textContent=e.message;return false;}
@@ -624,9 +722,10 @@ async function exportAwdFile(){
   syncAwdInboundPayload(plan,true);status.className='ok';status.textContent=`已產生 ${plan.rows.length} 筆 AWD 資料，共 ${formatCount(plan.totalPallets)} 板（24 箱／板）。`;return true;
  }catch(error){status.className='err';status.textContent=error.message;return false}
 }
-function currentFlashPayload(){try{return JSON.parse(localStorage.getItem('fba-workspace:flash-restock')||'null')}catch{return null}}
+function currentFlashPayload(){if(SMART_MODE)return null;try{return JSON.parse(localStorage.getItem('fba-workspace:flash-restock')||'null')}catch{return null}}
 function closeFlashAmazon(payload){try{const popup=window.open('',payload?.amazonWindowName||'fba-flash-amazon');popup?.close()}catch{}}
 async function continueFlashRestock(payload){
+ if(SMART_MODE)return false;
  const popup=window.open('about:blank',payload?.amazonWindowName||'fba-flash-amazon');
  try{
   const rows=rowsData(),unresolved=rows.filter(row=>row.manualQuantity!==null&&!row.quantityMatches&&!row.selectedMode);if(unresolved.length)return false;
@@ -700,10 +799,11 @@ document.getElementById('verifyAmazonBtn').addEventListener('click',verifyAmazon
 document.getElementById('calculateInboundValueBtn').addEventListener('click',calculateInboundValue);
 window.addEventListener('fba-value-mode-changed',event=>syncInboundValueMode(Boolean(event.detail?.enabled)));
 window.addEventListener('storage',event=>{if(event.key==='fba-workspace:value-mode')syncInboundValueMode(event.newValue==='open')});
-window.addEventListener('fba-workspace-ready',()=>{syncInboundValueMode();consumeFlashRestock()});
+window.addEventListener('fba-workspace-ready',()=>syncInboundValueMode());
+window.addEventListener('fba-workspace-restored',initializeSmartInbound);
 renderCatalogMeta();if(ACTIVE_SHARED_CATALOG){const status=document.getElementById('catalogStatus');status.className='db-status ok';status.textContent=`已從這個瀏覽器還原共用原始檔：${ACTIVE_SHARED_CATALOG.sourceFile}。`;}inboundDraftInput.addEventListener('input',()=>{clearInboundValueResult();DEDUCTION_OUTPUT=null;document.getElementById('downloadPostShipmentInventoryBtn').disabled=true;document.getElementById('inventoryDeductionResult').innerHTML='';renderPreview()});renderPreview();bindDropzone('catalogDropzone','catalogFile','catalogFileName');bindDropzone('inventoryDropzone','inventoryFile','inventoryFileName');bindDropzone('deductionInventoryDropzone','deductionInventoryFile','deductionInventoryFileName');document.getElementById('catalogFile').addEventListener('change',updateCatalogFromFile);document.getElementById('deductionInventoryFile').addEventListener('change',event=>{const file=event.target.files?.[0];if(file)setDeductionInventoryFile(file,'自行選擇')});syncInboundValueMode();
 </script>
-<script src="shared-workspace.js?v=20260904a"></script>
+<script src="shared-workspace.js?v=20261216smart1"></script>
 <script src="catalog-alignment-status.js"></script>
 <script src="catalog-alignment-ui.js" data-catalog-alignment-site="fba" data-local-manifest="./catalog-alignment.json" data-peer-manifest="../Supply/catalog-alignment.json"></script>
 <script type="module" src="product-update-entry.mjs" data-product-update-site="fba"></script>

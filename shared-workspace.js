@@ -244,6 +244,19 @@
   const applySharedInboundToEmail = () => {
     const emailData = document.getElementById('emailData');
     if (!emailData) return false;
+    const smart = window.FBASmartHandoff?.notificationState(localStorage, batchMeta.id);
+    const smartNotice = document.getElementById('smartEmailNotice');
+    if (smartNotice) { smartNotice.hidden = !smart?.smart; smartNotice.textContent = smart?.message || ''; }
+    emailData.readOnly = Boolean(smart?.smart);
+    if (smart?.smart) {
+      if (emailData.value !== smart.value || emailData.dataset.smartVersion !== smart.version) {
+        emailData.value = smart.value;
+        emailData.dataset.smartVersion = smart.version;
+        emailData.dispatchEvent(new CustomEvent('fba-inbound-applied', {bubbles: true, detail: {smart: true}}));
+      }
+      return true;
+    }
+    delete emailData.dataset.smartVersion;
     const inbound = latestInboundPayload();
     if (!inbound?.value?.trim()) return false;
     const appliedAt = Number(emailData.dataset.inboundUpdatedAt || 0);
@@ -356,6 +369,8 @@
     if (!confirmed) return;
     beginClearing();
     Object.keys(localStorage).filter(key => key.startsWith('fba-workspace:')).forEach(key => localStorage.removeItem(key));
+    sessionStorage.removeItem('fba-workspace:smart-inbound:v1');
+    sessionStorage.removeItem('fba-workspace:smart-active:v1');
     sessionStorage.removeItem(LATEST_INBOUND_KEY);
     await Promise.all([deleteSorterDatabase(), deleteRestockDatabase(), deleteFormStateDatabase()]);
     localStorage.setItem(CLEAR_KEY, String(Date.now()));
@@ -380,6 +395,18 @@
       localStorage.removeItem(BUSINESS_REPORT_KEY);
       await deleteRestockDatabase();
     } else if (clearsLinkedPages) {
+      if (window.FBASmartHandoff) {
+        const api = window.FBASmartHandoff;
+        const context = api.read(localStorage, api.keys.context);
+        if (context?.batchId === batchMeta.id) {
+          localStorage.removeItem(api.receiptKey(context));
+          if (api.samePart(api.read(localStorage, api.keys.exported), context)) localStorage.removeItem(api.keys.exported);
+        }
+        const controller = api.createController(localStorage, sessionStorage, () => batchMeta.id);
+        controller.invalidate('已清除入庫資料');
+        controller.leave(controller.stored());
+        sessionStorage.removeItem(window.FBASmartHandoff.keys.incoming);
+      }
       localStorage.removeItem(SHARED_INBOUND_KEY);
       localStorage.removeItem(LATEST_INBOUND_KEY);
       sessionStorage.removeItem(LATEST_INBOUND_KEY);
@@ -546,7 +573,7 @@
     if (event.key === CLEAR_KEY && event.newValue) reloadAfterClear();
     if (event.key === VALUE_MODE_KEY) { document.body.classList.toggle('fba-night', nightModeEnabled()); notifyValueMode(); }
     if (event.key === 'fba-workspace:flash-mode') ensureVersionBadge();
-    if (event.key === SHARED_INBOUND_KEY || event.key === LATEST_INBOUND_KEY || event.key === 'fba-workspace:inbound-draft:v1' || event.key === 'fba-workspace:form:inbound-plan.html') {
+    if (event.key === SHARED_INBOUND_KEY || event.key === LATEST_INBOUND_KEY || event.key === 'fba-workspace:inbound-draft:v1' || event.key === 'fba-workspace:form:inbound-plan.html' || event.key?.startsWith('fba-workspace:smart-')) {
       applySharedInboundToEmail();
     }
   });
@@ -643,7 +670,9 @@
     }
     applySharedInboundToEmail();
     isRestoring = false;
-  }).catch(() => { isRestoring = false; });
+  }).catch(() => { isRestoring = false; }).finally(() => {
+    window.dispatchEvent(new CustomEvent('fba-workspace-restored', { detail: { batchId: batchMeta.id } }));
+  });
   document.querySelectorAll('.top-tabs a[href]').forEach(link => {
     link.addEventListener('click', () => { if (!isClearing) save(); }, { capture: true });
   });
