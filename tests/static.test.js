@@ -154,7 +154,8 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
     return elements.get(id);
   };
   const rows = ['a', 'b'].map(rowKey => ({
-    rowKey, packagingAssignment: { reviewRequired:false }, manualQuantity:null, quantity:12, units:6, boxes:2,
+    rowKey, sku:'SKU-'+rowKey, manualQuantity:null, quantity:12, units:6, boxes:2,
+    packagingAssignment: { rowKey, reviewRequired:false, facts:{ unitsPerCarton:6, lengthIn:10, widthIn:8, heightIn:4, grossWeightLb:3 } },
   }));
   let ready = false, valid = true, saved;
   const app = vm.createContext({
@@ -167,13 +168,17 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
     AWD_INBOUND_KEY:'awd', hasAwdPalletHeader:()=>false, buildAwdPalletPlan:()=>({ready:true}),
     syncAwdInboundPayload() {}, syncAmazonReviewVisibility() {}, renderCatalogMissing() {},
     renderQuantityAudit:()=>({ allQtyOk:ready, mismatches:ready?[]:[{}] }),
-    fmtExpiry:()=>'', merchantSkuHtml:()=>'', packagingAssignmentHtml:()=>'', formatCount:String, formatUnitEstimate:String,
+    fmtExpiry:()=>'', escapeCatalogHtml:String, formatCount:String, formatUnitEstimate:String,
   });
-  for (const name of ['saveReviewed','toggleReview','toggleAllExpiryReviews','renderPreview']) {
+  for (const name of ['merchantSkuHtml','packagingAssignmentHtml','saveReviewed','toggleReview','toggleAllExpiryReviews','renderPreview']) {
     vm.runInContext(extractFunction(source, name), app);
   }
   app.renderPreview();
   const selection = () => get('preview').innerHTML.match(/<button id="toggleAllExpiry"[^>]*aria-pressed="([^"]+)"/)?.[1];
+  const previewHtml = () => get('preview').innerHTML;
+  assert.doesNotMatch(previewHtml(), /包裝指派|data-packaging-review-key|packaging-badge/);
+  assert.equal((previewHtml().match(/<th\b/g) || []).length, 11);
+  assert.equal((previewHtml().match(/<td\b/g) || []).length, 11 * rows.length);
   const headerAction = () => get('preview').innerHTML.match(/<th class="review-confirm-column"[^>]*><div class="review-heading">已複查\s*<button id="toggleAllExpiry"[^>]*>([^<]+)<\/button><\/div><\/th>/)?.[1];
   assert.equal(headerAction(), '全選');
   assert.equal(selection(), 'mixed');
@@ -185,9 +190,13 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
   ready = true;
   rows[0].packagingAssignment.reviewRequired = true;
   app.renderPreview();
+  assert.match(previewHtml(), /<td><b class="merchant-sku">SKU-a<\/b><button [^>]*data-packaging-review-key="a"[^>]*>複查歷史包裝<\/button><\/td>/);
+  assert.equal((previewHtml().match(/data-packaging-review-key/g) || []).length, 1);
+  assert.equal((previewHtml().match(/<td\b/g) || []).length, 11 * rows.length);
   assert.equal(get('exportBtn').disabled, true, 'historical packaging still pending');
   rows[0].packagingAssignment.reviewRequired = false;
   app.renderPreview();
+  assert.doesNotMatch(previewHtml(), /data-packaging-review-key/);
   assert.equal(get('exportBtn').disabled, false);
   app.toggleAllExpiryReviews();
   assert.deepEqual(saved, {});
