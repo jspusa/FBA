@@ -251,7 +251,7 @@ test('ASIN sales reference columns leave every existing SKU value and month form
 
 test('actual ASIN sales include off-warehouse siblings without changing stock batches or existing shared coverage', () => {
   const api=loadRestock({ExcelJS:{Workbook:FakeWorkbook}});
-  const {calculate}=require('../asin-sales.js');
+  const {analyze}=require('../shared-asin-coverage.js');
   const stock=[['SKU','Days of Supply','Reorder Units','Sellable Inventory','Inbound','ASIN','Marketplace','Fulfillment Type','FNSKU'],
     ['A',60,240,30,12,'B0TEST0001','US','FBA','FNSKU-A'],
     ['B',90,48,60,24,'B0TEST0001','US','FBA','FNSKU-B']];
@@ -260,11 +260,11 @@ test('actual ASIN sales include off-warehouse siblings without changing stock ba
   const warehouse=[[],['SKU','總箱數','EXPIRE','QTY','EXPIRE','QTY','箱入數'],
     ['A',12,'12/31/2099',10,'01/01/2020',2,12],['B',7,'12/31/2099',7,'','',12]];
   const helium=api.parseHelium(stock), business=api.parseBusinessReport(sales).data;
-  const groups=require('../shared-asin-coverage.js').calculate({heliumRows:stock,businessRows:sales,periodDays:30});
+  const {groups,salesBySku}=analyze({heliumRows:stock,businessRows:sales,periodDays:30});
   const sheets=api.processInventory(helium,warehouse,{},business,groups).sheets;
   const before=JSON.stringify(sheets);
   const rawBusiness=JSON.stringify(business), rawHelium=JSON.stringify(helium.records);
-  api.addAsinSales(sheets,calculate({heliumRows:stock,businessRows:sales,periodDays:30}));
+  api.addAsinSales(sheets,salesBySku);
   assert.equal(valueFor(sheets['主工作表'],'A','同 ASIN 合計銷量'),301);
   assert.equal(valueFor(sheets['主工作表'],'B','同 ASIN 平均日銷'),301/30);
   assert.equal(valueFor(sheets['已過期'],'A','同 ASIN 合計銷量'),301);

@@ -12,46 +12,75 @@
     asin: ['ASIN'],
     units: ['Units Ordered', '已訂購單位數量', '已订购单位数量', '已订购商品数量'],
     market: ['Marketplace', 'Marketplace ID', 'Market', '市場', '市场', '站點', '站点'],
+    fulfillment: ['Fulfillment Type', 'Fulfillment Channel', '配送方式'],
+    fnsku: ['FNSKU'],
+    sellable: ['Sellable Inventory', '可售庫存', '可售库存'],
+    inbound: ['Inbound', '入項', '入项', '入庫數量', '入库数量'],
   };
   const text = value => String(value ?? '').trim();
   const normalize = value => text(value).normalize('NFKC').toLowerCase();
+  const isUS = value => US.has(normalize(value).replace(/\s+/g, ' '));
   const headerKey = value => normalize(value).replace(/\s+/g, '');
   const isAsin = value => /^[A-Z0-9]{10}$/.test(value);
   const display = value => text(value).slice(0, 80);
   const list = values => values.slice(0, 12).map(display).join('、') + (values.length > 12 ? ` 等 ${values.length} 項` : '');
 
-  function number(value) {
-    if (value == null || text(value) === '' || !['string', 'number'].includes(typeof value)) return null;
-    const n = Number(text(value).replace(/,/g, ''));
-    return Number.isFinite(n) && n >= 0 && n <= Number.MAX_SAFE_INTEGER ? n : null;
+  function quantity(value) {
+    if (!['string', 'number'].includes(typeof value)) return null;
+    const raw = text(value);
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw)) return null;
+    const n = Number(raw.replace(/,/g, ''));
+    return Number.isSafeInteger(n) ? n : null;
+  }
+
+  function columnsFor(rows) {
+    const headers = Array.isArray(rows?.[0]) ? rows[0].map(headerKey) : [];
+    return Object.fromEntries(Object.entries(HEADERS).map(([name, aliases]) => [name,
+      aliases.map(headerKey).map(key => headers.indexOf(key)).find(index => index >= 0) ?? -1]));
+  }
+
+  function canIdentifyGroups(heliumRows, businessRows) {
+    const h = columnsFor(heliumRows), b = columnsFor(businessRows);
+    return [h.sku, h.asin, h.market, h.fulfillment, b.sku, b.child, b.units].every(index => index >= 0);
   }
 
   function readRows(rows, includeUnits) {
-    if (!Array.isArray(rows) || !Array.isArray(rows[0])) return [];
-    const headers = rows[0].map(headerKey);
-    const columns = Object.fromEntries(Object.entries(HEADERS).map(([name, aliases]) => [name,
-      aliases.map(headerKey).map(key => headers.indexOf(key)).find(index => index >= 0) ?? -1]));
-    if (columns.sku < 0) return [];
+    const columns = columnsFor(rows);
+    if (!Array.isArray(rows) || columns.sku < 0) return [];
     const result = [];
     for (const cells of rows.slice(1)) {
       if (!Array.isArray(cells)) continue;
       const sku = text(cells[columns.sku]);
-      const market = normalize(cells[columns.market]);
-      if (!sku || (market && !US.has(market))) continue;
-      // A populated child column takes precedence. Parent ASIN is never a key.
-      const child = text(cells[columns.child]);
-      const asin = (child || text(cells[columns.asin])).toUpperCase();
-      result.push({sku, asin, ...(includeUnits ? {units: number(cells[columns.units])} : {})});
+      const market = text(cells[columns.market]);
+      // Keep foreign stock evidence for the audit, but never count foreign sales.
+      if (!sku || (includeUnits && market && !isUS(market))) continue;
+      const asin = (text(cells[columns.child]) || text(cells[columns.asin])).toUpperCase();
+      const fulfillment = columns.fulfillment < 0 ? undefined : text(cells[columns.fulfillment]);
+      const row = {sku, asin, market, fulfillment};
+      if (includeUnits) row.units = quantity(cells[columns.units]);
+      else Object.assign(row, {fnsku: text(cells[columns.fnsku]), sellable: cells[columns.sellable], inbound: cells[columns.inbound]});
+      result.push(row);
     }
     return result;
   }
 
-  function calculate({heliumRows, businessRows, periodDays = 30} = {}) {
+  function sumUnits(values) {
+    let total = 0;
+    for (const units of values) {
+      if (units == null) return null;
+      total += units;
+    }
+    return Number.isFinite(total) && total <= Number.MAX_SAFE_INTEGER ? total : null;
+  }
+
+  function prepare({heliumRows, businessRows, periodDays = 30} = {}) {
+    const helium = readRows(heliumRows, false);
     const business = readRows(businessRows, true);
-    const result = new Map();
-    if (!business.length) return result;
-    const parsedPeriod = number(periodDays);
-    const days = Number.isSafeInteger(parsedPeriod) && parsedPeriod > 0 ? parsedPeriod : null;
+    const bySku = new Map(), byAsin = new Map();
+    const hasBusiness = (businessRows?.length || 0) > 1;
+    const days = hasBusiness ? quantity(periodDays) || null : null;
+    const report = {helium, business, bySku, byAsin, hasBusiness, periodDays: days};
+    if (!business.length) return report;
     const periodNote = days === null ? '期間無效，須為正整數天數；日銷留白' : `期間 ${days} 天`;
     const entities = new Map();
     function add(row, source) {
@@ -65,7 +94,7 @@
       }
       if (source === 'business') entity.sales.push(row.units);
     }
-    for (const row of readRows(heliumRows, false)) add(row, 'helium');
+    for (const row of helium) if (!row.market || isUS(row.market)) add(row, 'helium');
     for (const row of business) add(row, 'business');
 
     const groups = new Map();
@@ -81,14 +110,18 @@
       }
     }
 
-    const groupMetrics = new Map();
+    // Both views use the same verified child, including a missing Business Report identifier.
+    for (const row of business) {
+      const entity = entities.get(row.sku);
+      if (!row.asin && entity.identityKnown) row.asin = [...entity.asins][0];
+    }
     for (const [asin, members] of groups) {
       members.sort((a, b) => a.sku.localeCompare(b.sku));
       const identityIssues = members.filter(member => !member.identityKnown);
       const missing = members.filter(member => member.identityKnown && !member.sales.length);
       const invalidSales = members.filter(member => member.identityKnown && member.sales.length && member.units === null);
-      const subtotal = members.filter(member => member.identityKnown).reduce((sum, member) => sum + member.knownUnits, 0);
-      const sumValid = Number.isFinite(subtotal) && subtotal <= Number.MAX_SAFE_INTEGER;
+      const subtotal = sumUnits(members.filter(member => member.identityKnown).map(member => member.knownUnits));
+      const sumValid = subtotal !== null;
       const complete = !identityIssues.length && !missing.length && !invalidSales.length && sumValid;
       const units = complete ? subtotal : null;
       const details = members.map(member => `${member.sku}：${!member.identityKnown ? '身分待核對'
@@ -100,32 +133,37 @@
       if (invalidSales.length) notes.push(`銷量無效或不完整：${list(invalidSales.map(member => member.sku))}`);
       if (identityIssues.length) notes.push(`ASIN 身分衝突或無效：${list(identityIssues.map(member => member.sku))}`);
       notes.push('同 ASIN 參考數字不可逐 SKU 列再次加總。');
-      groupMetrics.set(asin, {
+      const metric = {
         asin, units, dailyUnits: units !== null && days !== null ? units / days : null,
         periodDays: days, status: complete && days !== null ? 'valid' : 'partial', note: notes.join('；'),
-      });
+      };
+      byAsin.set(asin, {metric, memberUnits: new Map(members.map(member => [member.sku, member.units]))});
     }
 
     for (const sku of [...entities.keys()].sort()) {
       const entity = entities.get(sku);
       const asin = entity.asins.size === 1 ? [...entity.asins][0] : '';
       if (entity.identityKnown) {
-        result.set(sku, {...groupMetrics.get(asin)});
+        bySku.set(sku, {...byAsin.get(asin).metric});
       } else {
         const reasons = [];
         if (entity.asins.size > 1) reasons.push(`SKU ${display(sku)} 對應多個 ASIN 或來源衝突：${list([...entity.asins].sort())}`);
         if (entity.invalidAsins.size) reasons.push(`無效 ASIN：${list([...entity.invalidAsins].sort())}`);
         if (!entity.asins.size) reasons.push('缺少有效子 ASIN，不能使用父 ASIN 推定');
-        const note = groupMetrics.get(asin)?.note || [
+        const note = byAsin.get(asin)?.metric.note || [
           `ASIN ${list([...entity.asins].sort()) || '未知'}`, periodNote,
           `涵蓋 SKU：${display(sku)}`, `各 SKU 銷量：${display(sku)}：${entity.units ?? '未知'}（無法歸屬）`,
           '同 ASIN 參考數字不可逐 SKU 列再次加總。',
         ].join('；');
-        result.set(sku, {asin, units: null, dailyUnits: null, periodDays: days, status: 'unknown', note: `${note}；${reasons.join('；')}`});
+        bySku.set(sku, {asin, units: null, dailyUnits: null, periodDays: days, status: 'unknown', note: `${note}；${reasons.join('；')}`});
       }
     }
-    return result;
+    return report;
   }
 
-  return {calculate};
+  function calculate(input) {
+    return prepare(input).bySku;
+  }
+
+  return {calculate, prepare, canIdentifyGroups, isUS, quantity, sumUnits};
 });
