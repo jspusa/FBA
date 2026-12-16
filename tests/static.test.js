@@ -38,7 +38,7 @@ test('all workflow pages load shared workspace behavior', () => {
   }
 });
 
-test('all six pages link to the tools tab immediately after shipping notification', () => {
+test('all pages keep the original tools and offer a separate smart view next to restock', () => {
   const files = [...htmlFiles, 'replenishment-tools.html'];
   const labels = ['補貨整合', '入庫計畫', '棧板擷取', 'FBA 整理', '出貨通知', '補貨工具'];
   for (const file of files) {
@@ -49,7 +49,10 @@ test('all six pages link to the tools tab immediately after shipping notificatio
       label, path: (attrs.match(/\bhref="([^"]+)"/)?.[1] || '').split('?')[0],
       active: /\baria-current="page"/.test(attrs),
     }));
-    assert.deepEqual(tabs, labels.map((label, i) => ({ label, path: files[i], active: files[i] === file })), file);
+    const expected=labels.map((label, i) => ({label, path: files[i], active: files[i] === file}));
+    expected.splice(1,0,{label:'智慧區',path:'index.html',active:false});
+    assert.match(nav, /href="index\.html\?view=smart">智慧區<\/a>/, file);
+    assert.deepEqual(tabs, expected, file);
   }
 });
 
