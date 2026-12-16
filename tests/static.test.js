@@ -146,8 +146,8 @@ test('restock table exposes a yellow one-decimal AWD pallet audit', () => {
 
 test('ordinary inbound users can toggle all current expiry rows without approving packaging or quantities', () => {
   const source = read('inbound-plan.html');
-  assert.match(source, /id="toggleAllExpiry"[^>]*>全選效期</);
-  assert.match(source, /getElementById\('toggleAllExpiry'\)\.addEventListener\('click',toggleAllExpiryReviews\)/);
+  assert.equal((source.match(/id="toggleAllExpiry"/g) || []).length, 1);
+  assert.match(source, /event\.target\.closest\('#toggleAllExpiry'\)\)\{\s*toggleAllExpiryReviews\(\)/);
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id, { classList: { toggle() {}, remove() {} } });
@@ -173,11 +173,11 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
     vm.runInContext(extractFunction(source, name), app);
   }
   app.renderPreview();
-  assert.equal(get('toggleAllExpiry').hidden, false);
-  assert.equal(get('toggleAllExpiry').textContent, '全選效期');
+  const headerAction = () => get('preview').innerHTML.match(/<th class="review-confirm-column"[^>]*>已複查\s*<button id="toggleAllExpiry"[^>]*>([^<]+)<\/button><\/th>/)?.[1];
+  assert.equal(headerAction(), '全選');
   app.toggleAllExpiryReviews();
   assert.deepEqual(saved, { a:true, b:true });
-  assert.equal(get('toggleAllExpiry').textContent, '取消全選');
+  assert.equal(headerAction(), '取消全選');
   assert.equal(get('exportBtn').disabled, true, 'quantity discrepancy still pending');
   ready = true;
   rows[0].packagingAssignment.reviewRequired = true;
@@ -188,6 +188,7 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
   assert.equal(get('exportBtn').disabled, false);
   app.toggleAllExpiryReviews();
   assert.deepEqual(saved, {});
+  assert.equal(headerAction(), '全選');
   assert.equal(get('exportBtn').disabled, true);
   app.toggleReview('b', true);
   assert.match(get('reviewProgress').textContent, /1 \/ 2/);
@@ -195,7 +196,7 @@ test('ordinary inbound users can toggle all current expiry rows without approvin
   assert.deepEqual(saved, { a:true, b:true });
   valid = false;
   app.renderPreview();
-  assert.equal(get('toggleAllExpiry').hidden, true);
+  assert.equal(headerAction(), undefined);
   assert.equal(get('exportBtn').disabled, true);
 });
 
