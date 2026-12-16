@@ -14,7 +14,9 @@ table{width:100%;border-collapse:collapse} th,td{border:1px solid var(--line);pa
 textarea{width:100%;min-height:360px;padding:14px;border:1px solid #c9d1df;border-radius:10px;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;resize:vertical;white-space:pre}
 .actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap} button{border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer} .primary{background:var(--accent);color:white} .secondary{background:#e8eef9;color:#1d4ed8} .remove{background:#fee4e2;color:var(--danger);padding:7px 10px}
 .note{margin-top:14px;font-size:13px;color:var(--muted)} #status{margin-top:14px;font-weight:600} .ok{color:#067647} .err{color:var(--danger)}
-.preview{margin-top:25px;overflow:auto} .preview table{min-width:1120px} .preview td,.preview th{white-space:nowrap}
+.preview{margin-top:20px;overflow:auto}
+#preview :is(th,td){padding:8px 7px;text-align:center;vertical-align:middle;white-space:nowrap;font-variant-numeric:tabular-nums}
+#preview .units-choice-pair{justify-content:center}
 details.backup{margin:0 0 18px;border:1px solid var(--line);border-radius:12px;background:#fafcff} details.backup summary{cursor:pointer;padding:14px 16px;font-weight:700;color:#344054} .backup-body{padding:0 16px 16px}.file-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.file-row input{max-width:100%}.db-status{margin-top:10px;font-size:13px;color:var(--muted)}.db-status.ok{color:#067647}.db-status.err{color:var(--danger)}
 .compare-wrap{margin-top:14px;overflow:auto}.compare-wrap table{min-width:760px}.choice{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.choice label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}.pill{display:inline-block;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:700}.pill.warn{background:#fff4e5;color:#b54708}.pill.same{background:#ecfdf3;color:#067647}.mini-actions{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap}.mini-actions button{padding:8px 11px;font-size:12px}
 .advanced-panel{margin:0 0 20px;padding:18px 20px;border:1px solid var(--line);border-radius:22px;background:rgba(255,255,255,.72);box-shadow:0 14px 38px rgba(16,24,40,.07);animation:advancedReveal .28s ease both}.advanced-panel[hidden]{display:none}.drawer-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.drawer-section{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}.drawer-section summary{cursor:pointer;padding:15px 16px;font-weight:750;background:#fafcff;list-style:none}.drawer-section summary::-webkit-details-marker{display:none}.drawer-section summary::after{content:'＋';float:right;color:#667085}.drawer-section[open] summary::after{content:'－'}.drawer-section .backup-body{padding:16px}
@@ -28,14 +30,14 @@ details.backup{margin:0 0 18px;border:1px solid var(--line);border-radius:12px;b
 .review-progress.done{color:#067647}
 .primary:disabled{background:#98a2b3;cursor:not-allowed}
 
-/* Give the full face of each expiry action a stable, touch-sized target. */
+/* Keep the bulk action compact, with extra space for touch inside its header. */
 #preview .review-confirm-column{
-  width:168px;min-width:168px;padding:7px 9px;white-space:nowrap;
+  width:144px;min-width:144px;padding:7px 9px;
   --review-face:#fff;--review-edge:#bac9dc;--review-text:#23486c;
-  --review-accent:#1267bd;--review-contrast:#fff;
+  --review-accent:#e1edfb;--review-accent-edge:#b2cce9;--review-contrast:#155695;
   --review-confirmed:#dcf4e5;--review-green:#95d3ad;--review-done:#116333;
 }
-.review-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-left:2px}
+.review-heading{display:flex;align-items:center;justify-content:center;gap:10px}
 #preview .review-confirm-column button{
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;
   padding:8px 12px;border-radius:9px!important;white-space:nowrap;touch-action:manipulation;
@@ -44,9 +46,13 @@ details.backup{margin:0 0 18px;border:1px solid var(--line);border-radius:12px;b
   border:1px solid var(--review-edge)!important;
   box-shadow:0 1px 2px rgba(16,42,75,.1),inset 0 -1px 0 rgba(16,42,75,.05)!important;
 }
-#preview .review-all-inline{width:100px}
+#preview .review-confirm-column .review-all-inline{
+  position:relative;width:64px;min-height:30px;padding:4px 5px;
+  font-size:12px!important;border-radius:7px!important;box-shadow:none!important;
+}
+#preview .review-all-inline::after{content:"";position:absolute;inset:-7px -4px}
 #preview .review-all-inline:not([aria-pressed="true"]){
-  --review-face:var(--review-accent);--review-edge:var(--review-accent);--review-text:var(--review-contrast);
+  --review-face:var(--review-accent);--review-edge:var(--review-accent-edge);--review-text:var(--review-contrast);
 }
 #preview .review-confirm-column .review-toggle{width:100%;min-height:46px}
 #preview .review-toggle.confirmed{
@@ -59,7 +65,7 @@ details.backup{margin:0 0 18px;border:1px solid var(--line);border-radius:12px;b
 #preview .review-confirm-column button:active{transform:none;filter:brightness(.92);box-shadow:inset 0 1px 3px rgba(16,42,75,.18)!important}
 body.fba-night #preview .review-confirm-column{
   --review-face:#2e1e12;--review-edge:#a8642e;--review-text:#ffe2bd;
-  --review-accent:#fb923c;--review-contrast:#231406;
+  --review-accent:#482c16;--review-accent-edge:#a8642e;--review-contrast:#ffdaac;
   --review-confirmed:#183721;--review-green:#40845b;--review-done:#b9f2cb;
 }
 .qty-value{display:inline-flex;min-width:72px;justify-content:center;padding:7px 10px;border-radius:8px;font-weight:800;border:1px solid transparent}.qty-ok{background:#d1fadf;color:#05603a;border-color:#a6f4c5}.qty-bad{background:#fee4e2;color:#b42318;border-color:#fecdca}.qty-neutral{background:#f2f4f7;color:#475467;border-color:#e4e7ec}.manual-qty{font-weight:750}.manual-empty{color:#98a2b3;font-size:12px}.quantity-audit{margin-top:18px;border-radius:14px;padding:15px 16px;font-size:14px;line-height:1.6}.quantity-audit[hidden]{display:none}.quantity-audit.warn{background:#fff8e8;color:#7a4b00;border:1px solid #f2cc82}.quantity-audit>strong{display:block;margin-bottom:4px}.qty-conflict{margin-top:12px;padding:13px;border:1px solid #efd18d;border-radius:12px;background:#fff}.qty-conflict:first-of-type{margin-top:10px}.qty-conflict h4{margin:0 0 8px;color:#344054}.qty-equation{display:grid;gap:3px;color:#5d471e;font-size:13px}.qty-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:11px}.qty-choice{border:1px solid #d9dee8!important;border-radius:12px!important;background:#f8fafc!important;color:#344054!important;text-align:left;padding:11px!important}.qty-choice.selected{border:2px solid var(--blue)!important;background:#eff6ff!important;color:#174e83!important;padding:10px!important}.qty-choice strong,.qty-choice span{display:block}.qty-choice span{margin-top:3px;font-size:11px;font-weight:500;color:#667085}
@@ -69,11 +75,14 @@ body.fba-night #preview .review-confirm-column{
 .amazon-review{margin-top:18px;padding:22px;border:1px solid #bfdbfe;border-radius:20px;background:#f8fbff}.amazon-review[hidden]{display:none}.amazon-review h3{margin:0 0 6px}.amazon-review>p{margin:0 0 14px;font-size:13px}.amazon-review textarea{min-height:230px}.amazon-review-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.amazon-review-status{font-size:13px;font-weight:750}.amazon-review-status.ok{color:#067647}.amazon-review-status.err{color:#b42318}.amazon-review-table{margin-top:14px;overflow:auto;border:1px solid #d6e2f2;border-radius:16px;background:#fff}.amazon-review-table table{min-width:1080px;background:#fff;border-collapse:separate;border-spacing:0}.amazon-review-table td,.amazon-review-table th{padding:12px;font-size:12px;vertical-align:middle}.amazon-review-table th{position:sticky;top:0;z-index:2;background:#edf4fc;color:#344054;font-weight:800}.amazon-review-table tbody tr td:first-child{border-left:4px solid transparent}.amazon-review-table tr.match td:first-child{border-left-color:#70bd87}.amazon-review-table tr.mismatch td:first-child,.amazon-review-table tr.extra td:first-child{border-left-color:#e47a72}.amazon-review-table tr.match:hover td{background:#f4fbf6}.amazon-review-table tr.mismatch:hover td,.amazon-review-table tr.extra:hover td{background:#fff7f6}.amazon-review-table .check-good{color:#067647;font-weight:800}.amazon-review-table .check-bad{color:#b42318;font-weight:800}.amazon-review-table .review-status-pill{display:inline-flex;align-items:center;justify-content:center;min-width:70px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:850}.review-status-pill.match{background:#e7f6ec;color:#176b38}.review-status-pill.mismatch,.review-status-pill.extra{background:#fff0ee;color:#b42318}.amazon-review-table .review-sku{display:block;font-size:13px;color:#172033}.amazon-review-values{display:grid;gap:5px;min-width:150px}.amazon-review-value{display:grid;grid-template-columns:42px 1fr;align-items:center;gap:7px}.amazon-review-value small{color:#667085;font-size:10px;font-weight:700}.amazon-review-value b{color:#172033;font-size:12px;font-variant-numeric:tabular-nums}.amazon-review-empty{color:#b42318;font-weight:750}.amazon-review-checks{display:grid;gap:6px;min-width:120px}.amazon-review-table tbody tr:nth-child(even) td{background:#fbfcfe}
 .inbound-value-panel{margin-top:18px;padding:18px;border:1px solid #bfdbfe;border-radius:16px;background:#f5faff}.inbound-value-panel h3{margin:0 0 5px;font-size:17px}.inbound-value-panel p{margin:0 0 12px;font-size:12px}.inbound-value-summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.inbound-value-summary strong{padding:7px 10px;border-radius:999px;background:#dbeafe;color:#174e83;font-size:12px}.inbound-value-table{overflow:auto}.inbound-value-table table{min-width:650px;background:#fff}.inbound-value-total td{background:#ecfdf3;color:#05603a;font-weight:850}
 .inventory-deduction-status{margin-top:12px;padding:11px 13px;border-radius:12px;background:#f2f4f7;color:#475467;font-size:13px;line-height:1.5}.inventory-deduction-status.ok{background:#ecfdf3;color:#067647}.inventory-deduction-status.err{background:#fff1f0;color:#b42318}.inventory-deduction-result{margin-top:14px;overflow:auto}.inventory-deduction-result table{min-width:920px;background:#fff}.inventory-deduction-result th{background:#eff6ff;color:#174e83}.inventory-deduction-result .number-change{font-weight:850;color:#067647}.inventory-source-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.shared-inventory-button{background:#e8f7ed!important;color:#176b2c!important;border:1px solid #b7ebc7!important}.download-inventory-button:disabled{opacity:.45;cursor:not-allowed}
-.packaging-assignment{display:grid;gap:5px;min-width:178px}.packaging-badge{display:inline-flex;width:max-content;max-width:100%;align-items:center;padding:5px 8px;border-radius:999px;border:1px solid rgba(0,0,0,.07);background:rgba(36,138,61,.10);color:#176b38;font-size:11px;font-weight:850}.packaging-badge.historical{background:rgba(245,158,11,.12);color:#8a5300}.packaging-facts{color:#667085;font-size:10px;font-variant-numeric:tabular-nums}.packaging-review{width:max-content!important;padding:5px 8px!important;border:1px solid rgba(180,83,9,.28)!important;border-radius:999px!important;background:rgba(255,247,237,.88)!important;color:#9a3412!important;font-size:10px!important}.packaging-reviewed{color:#176b38;font-size:10px;font-weight:750}
-.merchant-sku{font-size:13px;color:#172033}.sku-packaging-details{min-width:205px}.sku-packaging-details summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;color:#1d4ed8;font-weight:800}.sku-packaging-details summary::-webkit-details-marker{display:none}.sku-packaging-details summary::after{content:'?';display:inline-grid;place-items:center;width:17px;height:17px;border:1px solid #bfdbfe;border-radius:50%;background:#eff6ff;color:#1d4ed8;font-size:10px}.sku-packaging-details[open] summary::after{content:'−'}.sku-packaging-details summary:focus-visible{outline:3px solid rgba(37,99,235,.22);outline-offset:3px;border-radius:5px}.sku-packaging-help{display:grid;gap:6px;width:285px;margin-top:9px;padding:11px 12px;border:1px solid #d6eaff;border-radius:12px;background:#f5faff;color:#475467;font-size:11px;line-height:1.5;white-space:normal}.sku-packaging-help strong{color:#176b38}.sku-packaging-help b{color:#172033}
+#preview .packaging-review{
+  display:block;margin:5px auto 0;padding:7px 9px;border-radius:8px!important;
+  border:1px solid #efd09e;background:#fff7e8;color:#854510;font-size:12px!important;
+}
+.merchant-sku{font-size:13px;color:#172033}.sku-packaging-details{text-align:center}.sku-packaging-details summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;color:#1d4ed8;font-weight:800}.sku-packaging-details summary::-webkit-details-marker{display:none}.sku-packaging-details summary::after{content:'?';display:inline-grid;place-items:center;width:17px;height:17px;border:1px solid #bfdbfe;border-radius:50%;background:#eff6ff;color:#1d4ed8;font-size:10px}.sku-packaging-details[open] summary::after{content:'−'}.sku-packaging-details summary:focus-visible{outline:3px solid rgba(37,99,235,.22);outline-offset:3px;border-radius:5px}.sku-packaging-help{display:grid;gap:6px;width:235px;margin:9px auto 0;padding:11px 12px;border:1px solid #d6eaff;border-radius:12px;background:#f5faff;color:#475467;font-size:11px;line-height:1.5;white-space:normal}.sku-packaging-help strong{color:#176b38}.sku-packaging-help b{color:#172033}
 .awd-ready-note{display:inline-flex;align-items:center;padding:8px 11px;border:1px solid #a6f4c5;border-radius:999px;background:#ecfdf3;color:#05603a;font-size:12px;font-weight:800}.awd-pending-note{display:inline-flex;align-items:center;padding:8px 11px;border:1px solid #f0b429;border-radius:999px;background:#fff7e6;color:#7a4b00;font-size:12px;font-weight:800}.awd-download{background:#7c3aed!important}.awd-download:hover{background:#6d28d9!important}.amazon-next-step #awdExportBtn:disabled{cursor:not-allowed;opacity:.48;filter:grayscale(.4)}
 @media(max-width:700px){.qty-choice-grid{grid-template-columns:1fr}.amazon-next-step{align-items:flex-start;flex-direction:column}}
-@media(max-width:700px){.drawer-body{grid-template-columns:1fr}.review-pair{grid-template-columns:1fr}.preview table{min-width:1260px}}
+@media(max-width:700px){.drawer-body{grid-template-columns:1fr}.review-pair{grid-template-columns:1fr}}
 
 
 /* 與補貨整合首頁一致的工作台視覺 */
@@ -438,14 +447,14 @@ function packagingAssignmentView(assignment){
  return{...assignment,newerAvailable:comparison.newerAvailable,currentPackagingVersion:comparison.current?.packagingVersion||null};
 }
 function packagingAssignmentHtml(assignment){
- const historical=assignment.kind==='historical-imported',version=historical?'歷史匯入包裝':`包裝 ${escapeCatalogHtml(assignment.packagingVersion)}`;
- const facts=assignment.facts,summary=`${formatUnitEstimate(facts.unitsPerCarton)}/箱 · ${formatUnitEstimate(facts.lengthIn)}×${formatUnitEstimate(facts.widthIn)}×${formatUnitEstimate(facts.heightIn)} in · ${formatUnitEstimate(facts.grossWeightLb)} lb`;
- const review=assignment.reviewRequired?`<button type="button" class="packaging-review" data-packaging-review-key="${encodeURIComponent(assignment.rowKey)}">複查歷史包裝</button>`:historical&&assignment.reviewedAt?'<span class="packaging-reviewed">✓ 已人工複查</span>':'';
- return`<div class="packaging-assignment"><span class="packaging-badge ${historical?'historical':''}">${version}</span><span class="packaging-facts">${summary}</span>${review}</div>`;
+ if(!assignment.reviewRequired)return '';
+ const facts=assignment.facts;
+ const summary=`${formatUnitEstimate(facts.unitsPerCarton)}/箱 · ${formatUnitEstimate(facts.lengthIn)}×${formatUnitEstimate(facts.widthIn)}×${formatUnitEstimate(facts.heightIn)} in · ${formatUnitEstimate(facts.grossWeightLb)} lb`;
+ return`<button type="button" class="packaging-review" data-packaging-review-key="${encodeURIComponent(assignment.rowKey)}" title="${escapeCatalogHtml(summary)}">複查歷史包裝</button>`;
 }
 function merchantSkuHtml(row){
  const sku=escapeCatalogHtml(row.sku),assignment=row.packagingAssignment||{};
- if(!assignment.newerAvailable||!assignment.currentPackagingVersion)return`<b class="merchant-sku">${sku}</b>`;
+ if(assignment.reviewRequired||!assignment.newerAvailable||!assignment.currentPackagingVersion)return`<b class="merchant-sku">${sku}</b>`;
  const currentVersion=escapeCatalogHtml(assignment.currentPackagingVersion);
  const retained=assignment.kind==='historical-imported'
   ?'這批資料是從歷史紀錄匯入，因此保留匯入當時的箱入數、尺寸與重量。'
@@ -573,14 +582,14 @@ function renderPreview(){
   const awdPlan=buildAwdPalletPlan(rows);
   const done=rows.filter(r=>REVIEWED[r.rowKey]).length,allDone=done===rows.length;
   const allButton=`<button id="toggleAllExpiry" class="review-all-inline" type="button" aria-controls="expiryRows" aria-pressed="${allDone?'true':done?'mixed':'false'}">${allDone?'取消全選':'全選'}</button>`;
-  let h=`<table><thead><tr><th>Merchant SKU</th><th>包裝指派</th><th>Quantity（模板包數）</th><th>人工入庫包數</th><th>效期複查：原始輸入 ↔ Excel 日期</th><th class="review-confirm-column" scope="col"><div class="review-heading">已複查${allButton}</div></th><th>Units per box（箱入數）</th><th>入庫箱數</th><th>Length</th><th>Width</th><th>Height</th><th>Weight</th></tr></thead><tbody id="expiryRows">`;
+  let h=`<table><thead><tr><th>Merchant SKU</th><th>Quantity（模板包數）</th><th>人工入庫包數</th><th>效期複查：原始輸入 ↔ Excel 日期</th><th class="review-confirm-column" scope="col"><div class="review-heading">已複查${allButton}</div></th><th>Units per box（箱入數）</th><th>入庫箱數</th><th>Length</th><th>Width</th><th>Height</th><th>Weight</th></tr></thead><tbody id="expiryRows">`;
   rows.forEach(r=>{
    const checked=!!REVIEWED[r.rowKey], encoded=encodeURIComponent(r.rowKey), mismatch=r.manualQuantity!==null&&!r.quantityMatches;
    const formulaSelected=r.selectedMode==='formula',manualSelected=r.selectedMode==='manual';
    const formulaQty=mismatch?`<button type="button" class="table-choice ${formulaSelected?'selected':''}" data-quantity-key="${encoded}" data-quantity-mode="formula" aria-pressed="${formulaSelected}">${formatCount(r.formulaQuantity)}</button>`:`<span class="qty-value qty-${r.manualQuantity===null?'neutral':'ok'}">${formatCount(r.quantity)}</span>`;
    const manual=mismatch?`<button type="button" class="table-choice ${manualSelected?'selected':''}" data-quantity-key="${encoded}" data-quantity-mode="manual" aria-pressed="${manualSelected}">${formatCount(r.manualQuantity)}</button>`:r.manualQuantity===null?'<span class="manual-empty">未提供</span>':`<span class="manual-qty">${formatCount(r.manualQuantity)}</span>`;
    const units=mismatch?`<div class="units-choice-pair"><button type="button" class="table-choice ${formulaSelected?'selected':''}" data-quantity-key="${encoded}" data-quantity-mode="formula" aria-pressed="${formulaSelected}">${formatUnitEstimate(r.formulaUnits)}</button><span class="choice-divider">／</span><button type="button" class="table-choice ${manualSelected?'selected':''}" data-quantity-key="${encoded}" data-quantity-mode="manual" aria-pressed="${manualSelected}">${formatUnitEstimate(r.manualUnits)}</button></div>`:formatUnitEstimate(r.units);
-   h+=`<tr class="${checked?'reviewed-row':''}"><td>${merchantSkuHtml(r)}</td><td>${packagingAssignmentHtml(r.packagingAssignment)}</td><td>${formulaQty}</td><td>${manual}</td><td class="review-cell"><div class="review-pair"><span class="raw-expiry">${r.expiryText}</span><span class="converted-expiry">${fmtExpiry(r.expiry)}</span></div></td><td class="review-confirm-column"><button type="button" class="review-toggle ${checked?'confirmed':''}" data-review-key="${encoded}" aria-pressed="${checked}">${checked?'已確認':'確認效期'}</button></td><td>${units}</td><td>${r.boxes}</td><td>${r.length}</td><td>${r.width}</td><td>${r.height}</td><td>${r.weight}</td></tr>`;
+   h+=`<tr class="${checked?'reviewed-row':''}"><td>${merchantSkuHtml(r)}${packagingAssignmentHtml(r.packagingAssignment)}</td><td>${formulaQty}</td><td>${manual}</td><td class="review-cell"><div class="review-pair"><span class="raw-expiry">${r.expiryText}</span><span class="converted-expiry">${fmtExpiry(r.expiry)}</span></div></td><td class="review-confirm-column"><button type="button" class="review-toggle ${checked?'confirmed':''}" data-review-key="${encoded}" aria-pressed="${checked}">${checked?'已確認':'確認效期'}</button></td><td>${units}</td><td>${r.boxes}</td><td>${r.length}</td><td>${r.width}</td><td>${r.height}</td><td>${r.weight}</td></tr>`;
   });
   const preview=document.getElementById('preview');preview.innerHTML=h+'</tbody></table>';const packagingPending=rows.filter(r=>r.packagingAssignment.reviewRequired).length;preview.classList.toggle('review-all-complete',allDone);const qtyAudit=renderQuantityAudit(rows);
   const baseReady=allDone&&qtyAudit.allQtyOk&&packagingPending===0;progress.className='review-progress'+(baseReady?' done':'');progress.textContent=`效期複查：${done} / ${rows.length} 筆${packagingPending?` 還有 ${packagingPending} 筆歷史包裝待複查。`:''}`;btn.disabled=!baseReady||isAwdMode;awdBtn.disabled=!baseReady||!isAwdMode||!awdPlan.ready;syncAwdInboundPayload(awdPlan,baseReady&&isAwdMode);
