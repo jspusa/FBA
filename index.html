@@ -284,7 +284,7 @@
 <main>
   <section class="hero">
     <h1>三個檔案，完成補貨整理</h1>
-    <p>放入 Helium 10 與 Inventory 即可整理。加入美國站 Business Report，可合併同一子 ASIN 的銷量，核對共用庫存能供應幾天。</p>
+    <p>放入 Helium 10 與 Inventory 即可整理。加入美國站 Business Report，可查看同一子 ASIN 的合計銷量與平均日銷，各 SKU 的庫存及補貨各自計算。</p>
   </section>
 
   <div class="source-toolbar">
@@ -361,13 +361,13 @@
 
   <script src="restock-sources.js"></script>
   <details class="card shared-inputs">
-    <summary>共用庫存核對設定（報表預設 30 天）</summary>
+    <summary>ASIN 銷量期間與庫存複核設定（報表預設 30 天）</summary>
     <div class="shared-controls">
-      <label>共用庫存計算採用的報表天數（含首尾）<input id="sharedPeriodDays" type="number" min="1" step="1" placeholder="30" data-no-persist></label>
+      <label>Business Report 天數（含首尾；用於 ASIN 日銷與共用庫存複核）<input id="sharedPeriodDays" type="number" min="1" step="1" placeholder="30" data-no-persist></label>
       <label>Seller Central 庫存明細（選填） <input id="sharedSnapshotFile" type="file" accept=".json,application/json"></label>
       <button id="clearSharedSnapshot" class="btn secondary" type="button" hidden>移除明細</button>
     </div>
-    <p class="hint">使用原本三份檔案即可估算。若有同一時點的 Seller Central 共用庫存 JSON，選取後會採用其中的可售量、銷量及期間。</p>
+    <p class="hint">ASIN 銷量與日銷使用 Business Report。選填的 Seller Central 共用庫存 JSON 僅供「共用庫存複核」使用，不影響主表的銷量或 SKU 計算。</p>
     <p class="hint" id="sharedSnapshotStatus" role="status"></p>
   </details>
 
@@ -428,7 +428,8 @@
       <div id="summary" class="tool-pills"></div>
       <div id="businessCoverageNotice" class="preflight-warnings hidden" aria-live="polite"></div>
       <p id="sharedAsinNotice" class="result-guide" aria-live="polite"></p>
-      <p class="result-guide">主表按可供天數由少到多排序，待核對排在最後。<span class="shared-days-key">紫色天數格</span> 表示同一 ASIN 的 SKU 共用庫存。紫格空白表示天數待核對，指向格子可看說明。庫存數字有差異時，以最短估算天數排序，明細見「共用庫存複核」。</p>
+      <p id="asinSalesNotice" class="result-guide hidden" aria-live="polite"></p>
+      <p class="result-guide">主表依各 SKU 的 H10 原供貨天數由少到多排序。ASIN 合計銷量與日銷僅供參考；庫存、效期、入庫計畫、補貨與月數驗算仍依各 SKU 處理。「共用庫存複核」可獨立查看，不會改寫主表數字。</p>
       <p class="result-guide">黃＝需儘速入庫（依效期）、綠＝可全部入庫、藍＝新入倉、紅＝長供貨。供貨約 4 至 12 個月且無特別註記的品項預設隱藏。</p>
       <p class="result-guide">後台月數驗算＝（入項＋可售庫存＋補貨數量）÷ 過去 30 天已訂購單位數量。超過 10.0 個月時以紅字提醒；此估算很保守，過往銷量不等於未來銷量，若持續成長，實際可售月數應低於驗算值，僅供參考。</p>
       <p class="result-guide">入庫月數驗算＝（入項＋可售庫存＋入庫包數）÷ 過去 30 天已訂購單位數量；黃色 AWD板數＝入庫計畫 ÷ 24，顯示到小數點後一位；網頁與 Excel 預設隱藏，可按「顯示 AWD板數」開啟。報表未涵蓋的 SKU 不會填成 0，相關月數保持空白；需補上有效的近 30 天銷量及入庫計畫才能驗算。未上傳 Business Report 時，兩種月數與營業額欄位會自動隱藏。</p>
@@ -441,15 +442,18 @@
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="fba-core.js?v=20260804a"></script>
 <script src="shared-asin-coverage.js"></script>
+<script src="asin-sales.js?v=20261216a"></script>
 <script>
 (function(){
     const $ = (id) => document.getElementById(id);
     const REQUIRED_HELIUM_COLS = {"SKU":["SKU"],"供貨天數":["供貨天數","供货天数","Days of Supply"],"補貨數量":["補貨數量","补货数量","Reorder Units"],"可售庫存":["可售庫存","可售库存","Sellable Inventory"],"入項":["入項","入项","Inbound"]};
     const REQUIRED_BUSINESS_COLS = {"SKU":["SKU"],"已訂購單位數量":["已訂購單位數量","已订购单位数量","Units Ordered"],"訂購產品銷售額":["訂購產品銷售額","订购产品销售额","Ordered Product Sales"]};
     const SHARED_SHEET = '共用庫存複核';
+    const ASIN_SALES_HEADERS = ['同 ASIN 合計銷量','同 ASIN 平均日銷'];
+    const ASIN_SALES_GUIDE = '同 ASIN 合計銷量來自本次 Business Report，平均日銷＝合計銷量 ÷ 報表天數。兩欄僅供參考，同組數字會出現在各 SKU 列，請勿逐列重複加總；指向數字可查看子 ASIN、期間與各 SKU 銷量。';
     const SHEET_ORDER = ['主工作表',SHARED_SHEET,'需儘速入庫','未上架','效期拒入FBA','已過期','缺貨','不足五箱','未使用SKU','美國總數'];
     const SHEET_DEFINITIONS = {
-      [SHARED_SHEET]:'每列是一組共用庫存。「可供天數」是可售庫存除以同組 SKU 的每日合計銷量。來源數字有落差時，同一格會列出範圍。請從「可出貨 SKU」選擇品項，同一組只分配一次。',
+      [SHARED_SHEET]:'每列是一組待確認的共用庫存估算。「可供天數」是可售庫存除以同組 SKU 的每日合計銷量。來源數字有落差時，同一格會列出範圍。本表僅供獨立複核，不會改寫各 SKU 的供貨天數、入庫計畫或月數驗算。',
       '需儘速入庫':'定義：只複製效期距程式執行當天為 201–245 天的可入庫批次，並依該批次箱數顯示。本表不會從主工作表移除資料；「最後可入庫日期」＝該列最早效期往前扣 201 天。「預估損失營業額」以 Business Report 過去 30 天平均每包銷售額 × 此批次包數估算。',
       '未上架':'定義：排除已過期及效期拒入 FBA 批次後，仍有可用庫存，但在本次 Helium 10 補貨建議檔中找不到相同 SKU 的品項。',
       '效期拒入FBA':'定義：本表依實際 EXPIRE／QTY 批次上下分區；上區為剩餘效期不足 180 天、即使立即到倉也會拒收的批次，下區為剩餘 180–200 天、無法保留 21 天入庫緩衝的批次。同一 SKU 的其他可入庫批次仍會保留在主工作表或「需儘速入庫」。「預估損失營業額」以 Business Report 過去 30 天平均每包銷售額 × 拒入批次包數估算。',
@@ -457,7 +461,7 @@
       '缺貨':'定義：Inventory Update 原始「總箱數」為 0 的品項，沒有任何庫存可安排補貨。',
       '不足五箱':'定義：排除已過期及效期拒入 FBA 批次後，可入庫總箱數只剩 1–4 箱的品項；因不足五箱，暫不列入主工作表。',
       '未使用SKU':'定義：Helium 10 補貨建議檔中存在，但在本次 Inventory Update 中找不到相同 SKU 的品項。',
-      '美國總數':'此表保留逐 SKU 的原始入項、可售庫存及美國倉總數。同組 SKU 可能顯示同一筆 FBA 庫存，按組加總請使用「共用庫存複核」每組一列的數字。'
+      '美國總數':'此表保留各 SKU 的原始入項、可售庫存及美國倉總數。「共用庫存複核」僅供另行確認，不會合併或扣減本表庫存。ASIN 銷量參考欄不可逐 SKU 重複加總。'
     };
     const CENTER_ALIGNMENT = {horizontal:'center',vertical:'center',wrapText:true};
     const BASE_CELL_STYLE = {alignment:CENTER_ALIGNMENT};
@@ -765,7 +769,6 @@
     function addSharedCoverage(sheets,groups){
       const main=sheets['主工作表'];
       const planIdx=main.headers.indexOf('入庫計畫');
-      const bySku=new Map();
       const audit={
         sharedCoverage:new Map(),
         headers:['子 ASIN','可供天數','可出貨 SKU','銷量','可售庫存','銷量期間','各 SKU 銷量','資料來源','核對說明'],
@@ -779,13 +782,10 @@
         let decision={short:'需補貨',normal:'一般',long:'長供貨',review:'待核對'}[group.status]||'待核對';
         if(group.status==='short'&&plans.length) decision='短供貨・核對已排量';
         if(group.status==='short'&&!eligible.length) decision='短供貨・無主表庫存';
-        for(const sku of group.skus){
-          bySku.set(sku,bySku.has(sku)?{decision:'待核對',group:null}:{decision,group});
-        }
         const eligibleSkus=[...new Set(eligible.map(row=>row[0]))];
         const notes=[];
         if(plans.length) notes.push(`已排入庫 ${plans.join('、')}。`);
-        if(eligibleSkus.length>1) notes.push('同組只分配一次。');
+        if(eligibleSkus.length>1) notes.push('本表不合併或分配各 SKU 庫存。');
         if(group.reason) notes.push(group.reason);
         const inbound=auditRange(group.inboundMin,group.inboundMax);
         notes.push(inbound==='待核對'?'入庫中數量待核對。':`入庫中 ${inbound.toLocaleString('en-US')} 包。`);
@@ -804,28 +804,7 @@
         return Number(a.group.status==='review')-Number(b.group.status==='review')||Number(b.eligible)-Number(a.eligible)||
           (a.group.daysMin??Infinity)-(b.group.daysMin??Infinity)||asinA.localeCompare(asinB);
       });
-      if(groups.length){
-        for(const sheet of Object.values(sheets)){
-          const days=sheet.headers.indexOf('供貨天數');
-          if(days===-1||!sheet.rows.some(row=>bySku.has(row[0]))) continue;
-          const monthIndexes=['後台月數驗算','入庫月數驗算'].map(h=>sheet.headers.indexOf(h)).filter(i=>i>=0);
-          sheet.headers=sheet.headers.slice();
-          sheet.headers[days]='可供天數';
-          // Retain the original named H10 column for existing workbook readers.
-          sheet.headers.push('供貨天數');
-          sheet.sharedCoverage=bySku;
-          for(const row of sheet.rows){
-            const rawDays=row[days], entry=bySku.get(row[0]);
-            let effectiveDays=rawDays;
-            if(entry){
-              effectiveDays=entry.group&&entry.group.status!=='review'?(entry.group.daysMin??''):'';
-              monthIndexes.forEach(i=>{ row[i]=''; });
-            }
-            row[days]=effectiveDays;
-            row.push(rawDays);
-          }
-        }
-      }
+      // Keep this audit independent: demand references never replace SKU calculations.
       sheets[SHARED_SHEET]=audit;
     }
     function processInventory(heliumData, inventoryRows,inventorySelections={},businessData={},sharedGroups=[]){
@@ -845,7 +824,6 @@
       const hasBusiness=Object.keys(businessData||{}).length>0;
       const backendMonthHeaders=hasBusiness?['後台月數驗算']:[];
       const plannedMonthHeaders=hasBusiness?['後台月數驗算','入庫月數驗算']:[];
-      const pooledSkus=new Set(sharedGroups.flatMap(group=>group.skus));
       const revenueHeaders=hasBusiness?['預估損失營業額']:[];
       const plannedHeaders=['SKU','供貨天數','總箱數','入庫計畫','補貨箱數建議','补货数量',...plannedMonthHeaders,'入庫包數','AWD板數',...expiryQtyHeaders,'箱入數','總包數','入項','可售庫存',...(hasBusiness?['過去30天銷量']:[])];
       const standardHeaders=['SKU','供貨天數','總箱數','補貨箱數建議','补货数量',...backendMonthHeaders,...expiryQtyHeaders,'箱入數','總包數','入項','可售庫存'];
@@ -858,7 +836,7 @@
         const roundedCartons=Math.max(0,Math.round(cartons));
         const suggestion=computeSuggestion(rq,packValue);
         const firstLotQty=lots.length?Math.max(0,Math.round(toNumber(lots[0].qty))):0;
-        const plannedCartons=!pooledSkus.has(fixedSku)&&firstLotQty>0&&isNumericLike(suggestion)&&Math.round(toNumber(suggestion))>firstLotQty?firstLotQty:'';
+        const plannedCartons=firstLotQty>0&&isNumericLike(suggestion)&&Math.round(toNumber(suggestion))>firstLotQty?firstLotQty:'';
         const inboundUnits=plannedCartons===''?'':Math.round(toNumber(plannedCartons)*toNumber(packValue));
         const lotValues=compactLotValues(lots,pairCount);
         const totalPacks=Math.round(roundedCartons*toNumber(packValue));
@@ -958,9 +936,35 @@
       }
       return {sheets};
     }
+    function addAsinSales(sheets,metrics){
+      if(!metrics.size) return;
+      for(const sheet of Object.values(sheets)){
+        const skuIndex=sheet.headers.indexOf('SKU');
+        if(skuIndex===-1) continue;
+        const daysIndex=sheet.headers.findIndex(h=>h==='可供天數'||h==='供貨天數');
+        const insertAt=(daysIndex===-1?skuIndex:daysIndex)+1;
+        // Decorate the finished rows; none of the SKU calculation inputs change.
+        const decorated=new Map();
+        const decorate=row=>{
+          if(!decorated.has(row)){
+            const metric=metrics.get(row[skuIndex]);
+            decorated.set(row,[...row.slice(0,insertAt),metric?.units??'',metric?.dailyUnits??'',...row.slice(insertAt)]);
+          }
+          return decorated.get(row);
+        };
+        sheet.headers=[...sheet.headers.slice(0,insertAt),...ASIN_SALES_HEADERS,...sheet.headers.slice(insertAt)];
+        sheet.rows=sheet.rows.map(decorate);
+        if(sheet.groups) sheet.groups=sheet.groups.map(group=>({...group,rows:group.rows.map(decorate)}));
+        sheet.asinSales=metrics;
+      }
+    }
+    function asinSalesNote(sheet,row){
+      return sheet.asinSales?.get(row[sheet.headers.indexOf('SKU')])?.note||'缺少可核對的子 ASIN 或銷量資料；未知不等於 0。';
+    }
     function coerceCellValue(h,v,sheetName){
       if(v===''||v==null) return {v:'',t:'s'};
       if(['SKU','子 ASIN','可出貨 SKU','最後可入庫日期','效期'].includes(h)||/EXPIRE/i.test(h)) return {v:String(v),t:'s'};
+      if(h==='同 ASIN 平均日銷'&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'0.00'};
       if(h==='可供天數'&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:sheetName===SHARED_SHEET?'0.00':'0'};
       if((h==='後台月數驗算'||h==='入庫月數驗算'||h==='AWD板數')&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'0.0'};
       if(h==='預估損失營業額'&&isNumericLike(v)) return {v:toNumber(v),t:'n',z:'"US$"#,##0.00'};
@@ -980,6 +984,7 @@
       return pairNo>2;
     }
     function outputColumnWidth(h){
+      if(ASIN_SALES_HEADERS.includes(h)) return 22;
       if(h==='可供天數'||h==='子 ASIN') return 16;
       if(h==='核對說明'||h==='原報表對照') return 62;
       if(['可出貨 SKU','各 SKU 銷量','資料來源'].includes(h)) return 35;
@@ -1014,6 +1019,7 @@
           } else cell=coerceCellValue(h,row[c],name);
           cell.s=workbookCellStyle(sheet,row,c,highlightMain);
           if(isSharedDaysCell(sheet,row,c)) cell.c=[{a:'補貨複核',t:sharedCoverageNote(sheet,row)}];
+          if(ASIN_SALES_HEADERS.includes(h)) cell.c=[{a:'ASIN 銷量',t:asinSalesNote(sheet,row)}];
           ws[a]=cell;
         });
         if(hidden) ws['!rowsHidden']=(ws['!rowsHidden']||[]).concat(r);
@@ -1080,6 +1086,7 @@
         headers.forEach((h,c)=>{
           const cell=ws.getCell(1,c+1); cell.value=h; applyExcelJsStyle(cell,h==='AWD板數'?AWD_HEADER_STYLE:isFocusHeader(name,headers,c)?FOCUS_HEADER_STYLE:HEADER_STYLE);
           if(h==='過去30天銷量') cell.note='此欄保留單一 SKU 在匯入報表期間的實銷數量。原月數驗算以 30 天銷量為基礎，共用組的實際期間列於「共用庫存複核」。';
+          if(ASIN_SALES_HEADERS.includes(h)) cell.note=ASIN_SALES_GUIDE;
           ws.getColumn(c+1).width=outputColumnWidth(h); ws.getColumn(c+1).hidden=isHiddenOutputColumn(name,headers,c);
         });
         ws.getRow(1).height=24;
@@ -1110,6 +1117,7 @@
               const note=salesCoverageNote(businessMetric(row[headers.indexOf('SKU')]));
               if(note) cell.note=note;
             }
+            if(ASIN_SALES_HEADERS.includes(h)) cell.note=asinSalesNote(sheet,row);
             applyExcelJsStyle(cell,workbookCellStyle(sheet,row,c,highlightMain));
           });
           if(name!==SHARED_SHEET) ws.getRow(currentRow).height=21;
@@ -1135,7 +1143,9 @@
     function renderSummary(){ const summary=$('summary'); summary.innerHTML=''; SHEET_ORDER.forEach(l=>{ const d=document.createElement('div'); d.className='tool-pill'; d.textContent=`${l}：${state.sheets[l].rows.length} 筆`; summary.appendChild(d);}); }
     const formatUsd=value=>`US$${toNumber(value).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}`;
     function displayValue(h,v,sheetName){
+      if(ASIN_SALES_HEADERS.includes(h)&&(v===''||v==null)) return '待核對';
       if(v===''||v==null) return '';
+      if(h==='同 ASIN 平均日銷'&&isNumericLike(v)) return toNumber(v).toFixed(2);
       if(h==='可供天數'&&isNumericLike(v)) return sheetName===SHARED_SHEET?toNumber(v).toFixed(2):String(Math.round(toNumber(v)));
       if((h==='後台月數驗算'||h==='入庫月數驗算'||h==='AWD板數')&&isNumericLike(v)) return toNumber(v).toFixed(1);
       if(h==='預估損失營業額'&&isNumericLike(v)) return formatUsd(v);
@@ -1155,6 +1165,10 @@
         for(const i of columns){
           const h=sheet.headers[i], td=document.createElement('td');
           td.textContent=displayValue(h,row[i],name);
+          if(ASIN_SALES_HEADERS.includes(h)){
+            td.title=asinSalesNote(sheet,row);
+            td.setAttribute('aria-label',[td.textContent,td.title].join('，'));
+          }
           if(h==='AWD板數') td.classList.add('awd-pallet-column');
           if(isHiddenOutputColumn(name,sheet.headers,i)) td.classList.add('hidden-output-col');
           if(isSharedDaysCell(sheet,row,i)){
@@ -1283,6 +1297,11 @@
         state.businessData=businessRows.length?(preflightChecks.business.businessData||parseBusinessReport(businessRows).data):{};
         const groups=sharedAsinGroups(heliumRows,businessRows);
         state.sheets=processInventory(parseHelium(heliumRows,issueChoices.helium),inventoryRows,issueChoices.inventory,state.businessData,groups).sheets;
+        const reportDays=Number($('sharedPeriodDays').value||30);
+        if(businessRows.length){
+          if(!window.FBAAsinSales) throw new Error('ASIN 銷量功能尚未載入，請重新整理頁面後再試。');
+          addAsinSales(state.sheets,window.FBAAsinSales.calculate({heliumRows,businessRows,periodDays:reportDays}));
+        }
         state.activeSheet='主工作表';
         if(!silent){
           const mainSheet=state.sheets['主工作表'];
@@ -1290,8 +1309,10 @@
           const notice=$('businessCoverageNotice');
           notice.textContent=coverage.reportCount?businessCoverageText(coverage,'主工作表'):'';
           notice.classList.toggle('hidden',!coverage.reportCount);
+          $('asinSalesNotice').textContent=businessRows.length?`本次報表採 ${reportDays} 天。${ASIN_SALES_GUIDE} 待核對表示身分或銷量不完整，匯出時保持空白並保留說明。`:'';
+          $('asinSalesNotice').classList.toggle('hidden',!businessRows.length);
           const sharedNotice=groups.length
-            ?`這批有 ${groups.length} 組子 ASIN 需要檢查共用庫存，${groups.filter(g=>g.status==='short').length} 組合併後可供 1 至 120 天。請開啟「共用庫存複核」查看銷量、可供天數及可從主表選擇的 SKU。`
+            ?`另有 ${groups.length} 組子 ASIN 可於「共用庫存複核」獨立查看估算。主表的供貨天數、入庫計畫及月數仍使用各 SKU 資料。`
             :'依本批可辨識的子 ASIN，未找到多個 SKU 共用庫存的組別。';
           const partial=!window.FBASharedAsin.canIdentifyGroups(heliumRows,businessRows);
           const period=$('sharedPeriodDays').value;
@@ -1323,7 +1344,6 @@
       if([skuIdx,planIdx,suggestionIdx,packIdx,expireIdx,qtyIdx].some(i=>i<0)) throw new Error('主工作表缺少光速補貨需要的欄位。');
       const picked=[];
       for(const row of sheet.rows||[]){
-        if(sharedEntry(sheet,row)) continue;
         const sku=String(row[skuIdx]??'').trim(), expiry=String(row[expireIdx]??'').trim();
         const suggestion=Math.round(toNumber(row[suggestionIdx])), firstQty=Math.round(toNumber(row[qtyIdx])), pack=Math.round(toNumber(row[packIdx]));
         let boxes=Math.round(toNumber(row[planIdx]));
@@ -1332,7 +1352,7 @@
         picked.push({sku,boxes,units:boxes*pack,expiry,source:toNumber(row[planIdx])>0?'主表自動入庫計畫':'補貨建議'});
         if(picked.length===25) break;
       }
-      if(!picked.length) throw new Error('目前沒有可自動選取的品項。需至少 5 箱且第一批效期庫存足夠。共用庫存請至「共用庫存複核」選定同組出貨 SKU 與箱數。');
+      if(!picked.length) throw new Error('目前沒有可自動選取的品項。需至少 5 箱且第一批效期庫存足夠。');
       return picked;
     }
     async function downloadQuickRestockList(rows){
@@ -1362,8 +1382,7 @@
         localStorage.setItem('fba-workspace:inbound-data',JSON.stringify({batchId:payload.batchId,value,updatedAt:payload.updatedAt}));
         localStorage.setItem('fba-workspace:form:inbound-plan.html',JSON.stringify({batchId:payload.batchId,state:{pasteInput:value,amazonPageText:''},updatedAt:payload.updatedAt}));
         localStorage.setItem('fba-workspace:flash-restock',JSON.stringify(payload));
-        const hasShared=state.sheets[SHARED_SHEET]?.rows.length;
-        setStatus(`已選出 ${rows.length} 個 SKU。${hasShared?'共用庫存品項保留人工分配。':''}正在帶入入庫計畫並下載 Amazon 模板…`,false,'ok');
+        setStatus(`已選出 ${rows.length} 個 SKU。正在帶入入庫計畫並下載 Amazon 模板…`,false,'ok');
         setTimeout(()=>{location.href='inbound-plan.html?flash=1'},450);
       }catch(error){try{amazonWindow?.close()}catch{}setStatus(error?.message||'光速補貨產生失敗。',true);button.disabled=false;}
     }
