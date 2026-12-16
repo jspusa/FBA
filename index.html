@@ -441,8 +441,8 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="fba-core.js?v=20260804a"></script>
-<script src="shared-asin-coverage.js"></script>
-<script src="asin-sales.js?v=20261216a"></script>
+<script src="asin-sales.js?v=20261216b"></script>
+<script src="shared-asin-coverage.js?v=20261216b"></script>
 <script>
 (function(){
     const $ = (id) => document.getElementById(id);
@@ -1268,16 +1268,17 @@
       if(isValidCheck(preflightChecks.business)&&!period.validity.valid) return '請將 Business Report 天數填為大於零的整數，或留白使用預設 30 天。';
       return snapshotIssue;
     }
-    function sharedAsinGroups(heliumRows,businessRows){
+    function analyzeAsinReport(heliumRows,businessRows){
+      if(!window.FBASharedAsin?.analyze) throw new Error('ASIN 銷量功能尚未載入，請重新整理頁面後再試。');
       const period=$('sharedPeriodDays').value;
-      const groups=window.FBASharedAsin.calculate({heliumRows,businessRows,periodDays:businessRows.length?Number(period||30):null,snapshot:sharedSnapshot});
+      const batch=window.FBASharedAsin.analyze({heliumRows,businessRows,periodDays:Number(period||30),snapshot:sharedSnapshot});
       if(!period&&businessRows.length){
-        for(const group of groups){
+        for(const group of batch.groups){
           const report=group.snapshotUsed?group.reportEstimate:group;
           if(report) report.reason=[report.reason,'期間採預設 30 天，請核對報表起訖日。'].filter(Boolean).join(' ');
         }
       }
-      return groups;
+      return batch;
     }
     async function run(options={}){
       const silent=Boolean(options?.silent);
@@ -1295,13 +1296,9 @@
         const inventoryRows=preflightChecks.inventory.rows||await readWorkbookFirstSheetAsRows(inventoryFile);
         const businessRows=isValidCheck(preflightChecks.business)?(preflightChecks.business.rows||await readWorkbookFirstSheetAsRows(businessFile)):[];
         state.businessData=businessRows.length?(preflightChecks.business.businessData||parseBusinessReport(businessRows).data):{};
-        const groups=sharedAsinGroups(heliumRows,businessRows);
+        const {groups,salesBySku,periodDays:reportDays}=analyzeAsinReport(heliumRows,businessRows);
         state.sheets=processInventory(parseHelium(heliumRows,issueChoices.helium),inventoryRows,issueChoices.inventory,state.businessData,groups).sheets;
-        const reportDays=Number($('sharedPeriodDays').value||30);
-        if(businessRows.length){
-          if(!window.FBAAsinSales) throw new Error('ASIN 銷量功能尚未載入，請重新整理頁面後再試。');
-          addAsinSales(state.sheets,window.FBAAsinSales.calculate({heliumRows,businessRows,periodDays:reportDays}));
-        }
+        if(businessRows.length) addAsinSales(state.sheets,salesBySku);
         state.activeSheet='主工作表';
         if(!silent){
           const mainSheet=state.sheets['主工作表'];
@@ -1309,7 +1306,7 @@
           const notice=$('businessCoverageNotice');
           notice.textContent=coverage.reportCount?businessCoverageText(coverage,'主工作表'):'';
           notice.classList.toggle('hidden',!coverage.reportCount);
-          $('asinSalesNotice').textContent=businessRows.length?`本次報表採 ${reportDays} 天。${ASIN_SALES_GUIDE} 待核對表示身分或銷量不完整，匯出時保持空白並保留說明。`:'';
+          $('asinSalesNotice').textContent=salesBySku.size?`本次報表採 ${reportDays} 天。${ASIN_SALES_GUIDE} 待核對表示身分或銷量不完整，匯出時保持空白並保留說明。`:'未找到可辨識的美國站銷量，未新增 ASIN 參考欄。';
           $('asinSalesNotice').classList.toggle('hidden',!businessRows.length);
           const sharedNotice=groups.length
             ?`另有 ${groups.length} 組子 ASIN 可於「共用庫存複核」獨立查看估算。主表的供貨天數、入庫計畫及月數仍使用各 SKU 資料。`
